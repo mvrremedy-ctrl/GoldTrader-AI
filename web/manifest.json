@@ -1,0 +1,13 @@
+{
+  "name": "GoldTrader AI",
+  "short_name": "GoldTrader",
+  "description": "XAUUSD market research and risk-aware analysis",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080d14",
+  "theme_color": "#080d14",
+  "icons": [
+    {"src":"./assets/goldtrader-mark.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
+  ]
+}
