@@ -140,17 +140,68 @@ st.caption(
     "It is not a prediction or trade recommendation."
 )
 
+# MT5-inspired chart styling. XAUS currently provides sampled prices, not OHLC candles,
+# so keep the truthful line series until genuine broker candle data is connected.
 fig = go.Figure()
-fig.add_trace(go.Scatter(x=analysis_df["time"], y=analysis_df["close"], name="Last recorded price in bucket", mode="lines"))
-fig.add_trace(go.Scatter(x=analysis_df["time"], y=analysis_df["ema20"], name="EMA 20", mode="lines"))
-fig.add_trace(go.Scatter(x=analysis_df["time"], y=analysis_df["ema50"], name="EMA 50", mode="lines"))
+fig.add_trace(go.Scatter(
+    x=analysis_df["time"], y=analysis_df["close"],
+    name="Reference price", mode="lines",
+    line=dict(color="#35c98b", width=1.8),
+    hovertemplate="Time: %{x|%Y-%m-%d %H:%M UTC}<br>Price: $%{y:,.2f}<extra></extra>",
+))
+fig.add_trace(go.Scatter(
+    x=analysis_df["time"], y=analysis_df["ema20"],
+    name="EMA 20", mode="lines",
+    line=dict(color="#f2c14e", width=1.2),
+    hovertemplate="EMA 20: $%{y:,.2f}<extra></extra>",
+))
+fig.add_trace(go.Scatter(
+    x=analysis_df["time"], y=analysis_df["ema50"],
+    name="EMA 50", mode="lines",
+    line=dict(color="#65a9ff", width=1.2),
+    hovertemplate="EMA 50: $%{y:,.2f}<extra></extra>",
+))
 fig.update_layout(
-    title=f"Approx. {timeframe} analysis · Last {hours} hours",
-    xaxis_title="Time (UTC)", yaxis_title="USD per troy ounce",
-    height=500, margin=dict(l=10, r=10, t=45, b=10),
-    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    title=dict(text=f"XAUUSD · Approx. {timeframe} · Last {hours} hours", font=dict(color="#e6edf3", size=15)),
+    template="plotly_dark",
+    paper_bgcolor="#101820",
+    plot_bgcolor="#101820",
+    font=dict(color="#c9d1d9", family="Arial"),
+    xaxis=dict(
+        title="Time (UTC)", side="bottom",
+        showgrid=True, gridcolor="#263442", zeroline=False,
+        showspikes=True, spikemode="across", spikesnap="cursor",
+        spikethickness=1, spikecolor="#9aa7b4",
+        rangeslider=dict(visible=False),
+    ),
+    yaxis=dict(
+        title="Price (USD)", side="right",
+        showgrid=True, gridcolor="#263442", zeroline=False,
+        tickformat=",.2f", fixedrange=False,
+        showspikes=True, spikemode="across", spikesnap="cursor",
+        spikethickness=1, spikecolor="#9aa7b4",
+    ),
+    hovermode="x unified",
+    height=540,
+    margin=dict(l=12, r=18, t=52, b=42),
+    legend=dict(
+        orientation="h", yanchor="bottom", y=1.02,
+        xanchor="left", x=0, bgcolor="rgba(16,24,32,0)",
+        font=dict(size=11),
+    ),
+    dragmode="pan",
 )
-st.plotly_chart(fig, use_container_width=True)
+fig.update_xaxes(rangeselector=dict(
+    buttons=[
+        dict(count=1, label="1h", step="hour", stepmode="backward"),
+        dict(count=6, label="6h", step="hour", stepmode="backward"),
+        dict(count=1, label="1d", step="day", stepmode="backward"),
+        dict(step="all", label="All"),
+    ],
+    bgcolor="#1d2a36", activecolor="#31506a",
+    font=dict(color="#e6edf3"),
+))
+
 
 left, right = st.columns(2)
 left.metric("EMA 20", f"${float(latest['ema20']):,.2f}")
