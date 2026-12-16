@@ -1,6 +1,5 @@
-"""Read-only XAUUSD dashboard using XAUS spot and recorded intraday prices."""
+"""Read-only XAUUSD dashboard using XAUS spot and sampled intraday prices."""
 from datetime import datetime, timezone
-import time
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -13,19 +12,29 @@ st.caption("XAUUSD research dashboard · Read-only · No trade execution")
 
 API = "https://xaus.com/api/v1"
 
+
 @st.cache_data(ttl=30, show_spinner=False)
 def get_json(url: str, params: dict | None = None) -> dict:
     response = requests.get(url, params=params, timeout=20)
     response.raise_for_status()
     return response.json()
 
+
 @st.cache_data(ttl=60, show_spinner=False)
 def get_intraday(hours: int) -> dict:
     return get_json(f"{API}/intraday", {"symbol": "xau", "hours": hours})
 
+
 with st.sidebar:
     st.header("Settings")
-    hours = st.selectbox("Intraday chart range", [1, 6, 12, 24, 48], index=3, format_func=lambda x: f"{x} hours")
+    hours = st.selectbox(
+        "Intraday chart range", [1, 6, 12, 24, 48], index=3,
+        format_func=lambda x: f"{x} hours",
+    )
+    timeframe = st.selectbox(
+        "Analysis interval", ["5min", "15min", "1h"], index=0,
+        format_func=lambda x: {"5min": "5-minute (approx.)", "15min": "15-minute (approx.)", "1h": "1-hour (approx.)"}[x],
+    )
     if st.button("↻ Refresh data", use_container_width=True):
         st.cache_data.clear()
 
@@ -71,21 +80,39 @@ if not {"t", "p"}.issubset(df.columns):
 df["time"] = pd.to_datetime(df["t"], unit="s", utc=True)
 df["close"] = pd.to_numeric(df["p"], errors="coerce")
 df = df.dropna(subset=["time", "close"]).sort_values("time").drop_duplicates("time")
-if len(df) < 50:
-    st.warning(f"Only {len(df)} intraday observations are available. At least 50 are needed for the EMA 50 analysis.")
+if df.empty:
+    st.error("No valid intraday price observations were returned.")
+    st.stop()
+
+# XAUS points are irregularly sampled spot observations, not broker candles.
+# Resampling uses the last observed price in each time bucket; it does not create OHLC.
+analysis_df = (
+    df.set_index("time")["close"]
+    .resample(timeframe)
+    .last()
+    .dropna()
+    .rename("close")
+    .reset_index()
+)
+
+if len(analysis_df) < 50:
+    st.warning(
+        f"Only {len(analysis_df)} completed price buckets are available for {timeframe}. "
+        "At least 50 are needed for EMA 50. Choose a longer chart range."
+    )
     st.metric("Gold spot (USD / troy oz)", f"${float(price):,.2f}")
     st.caption(f"Price timestamp: {price_as_of or 'not supplied'} · Source: XAUS")
     st.stop()
 
-df["ema20"] = df["close"].ewm(span=20, adjust=False).mean()
-df["ema50"] = df["close"].ewm(span=50, adjust=False).mean()
-delta = df["close"].diff()
-gain = delta.clip(lower=0).ewm(alpha=1/14, adjust=False).mean()
-loss = (-delta.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean()
+analysis_df["ema20"] = analysis_df["close"].ewm(span=20, adjust=False).mean()
+analysis_df["ema50"] = analysis_df["close"].ewm(span=50, adjust=False).mean()
+delta = analysis_df["close"].diff()
+gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
+loss = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
 rs = gain / loss.replace(0, float("nan"))
-df["rsi14"] = 100 - 100 / (1 + rs)
+analysis_df["rsi14"] = 100 - 100 / (1 + rs)
+latest = analysis_df.iloc[-1]
 
-latest = df.iloc[-1]
 if latest["ema20"] > latest["ema50"] and 50 < latest["rsi14"] < 70:
     signal = "BUY"
     reason = "EMA20 is above EMA50 and RSI shows positive, non-extreme momentum."
@@ -101,18 +128,24 @@ a.metric("Gold spot (USD / troy oz)", f"${float(price):,.2f}")
 b.metric("Research signal", signal)
 c.metric("RSI (14)", f"{float(latest['rsi14']):.1f}")
 
-st.caption(f"Spot timestamp: {price_as_of or 'not supplied'} · Last intraday sample: {latest['time']} · XAUS data status: {status}")
+st.caption(
+    f"Spot timestamp: {price_as_of or 'not supplied'} · "
+    f"Last analysis sample: {latest['time']} · XAUS data status: {status}"
+)
 if status == "fresh":
     st.success("Provider reports a fresh spot quote.")
 st.write(reason)
-st.caption("Signal is calculated from recorded intraday price samples, not broker candles. It is a rule-based research output, not a prediction or trade recommendation.")
+st.caption(
+    "Signal is a rule-based research output calculated from resampled recorded spot prices. "
+    "It is not a prediction or trade recommendation."
+)
 
 fig = go.Figure()
-fig.add_trace(go.Scatter(x=df["time"], y=df["close"], name="Recorded XAU price", mode="lines"))
-fig.add_trace(go.Scatter(x=df["time"], y=df["ema20"], name="EMA 20", mode="lines"))
-fig.add_trace(go.Scatter(x=df["time"], y=df["ema50"], name="EMA 50", mode="lines"))
+fig.add_trace(go.Scatter(x=analysis_df["time"], y=analysis_df["close"], name="Last recorded price in bucket", mode="lines"))
+fig.add_trace(go.Scatter(x=analysis_df["time"], y=analysis_df["ema20"], name="EMA 20", mode="lines"))
+fig.add_trace(go.Scatter(x=analysis_df["time"], y=analysis_df["ema50"], name="EMA 50", mode="lines"))
 fig.update_layout(
-    title=f"Recorded XAU/USD prices · Last {hours} hours",
+    title=f"Approx. {timeframe} analysis · Last {hours} hours",
     xaxis_title="Time (UTC)", yaxis_title="USD per troy ounce",
     height=500, margin=dict(l=10, r=10, t=45, b=10),
     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
@@ -123,13 +156,18 @@ left, right = st.columns(2)
 left.metric("EMA 20", f"${float(latest['ema20']):,.2f}")
 right.metric("EMA 50", f"${float(latest['ema50']):,.2f}")
 
-with st.expander("Latest recorded samples"):
-    st.dataframe(df[["time", "close", "ema20", "ema50", "rsi14"]].tail(15).sort_values("time", ascending=False), use_container_width=True)
+with st.expander("Latest analysis samples"):
+    st.dataframe(
+        analysis_df[["time", "close", "ema20", "ema50", "rsi14"]]
+        .tail(15).sort_values("time", ascending=False),
+        use_container_width=True,
+    )
 
 st.divider()
 st.warning(
-    "XAUS provides indicative spot reference prices, not tradable broker quotes. "
-    "The intraday series is sampled price data, not true OHLC candles; no candle open/high/low or ATR is fabricated. "
-    "Compare every observation with your MT5 broker feed. No order, stop-loss, or take-profit is sent."
+    "Important data limitation: XAUS supplies indicative spot reference prices sampled at irregular intervals, "
+    "not tradable broker quotes or genuine M1/M5 OHLC candles. The selected intervals are approximate buckets "
+    "using the last observed price; missing buckets are not invented. This cannot support reliable scalping entries, "
+    "ATR, candle-based stop-losses, or broker execution. Compare with your MT5 feed. No order is sent."
 )
 st.markdown("Data source: [XAUS Gold Data API](https://xaus.com/api/) · Prototype only · Not financial advice")
