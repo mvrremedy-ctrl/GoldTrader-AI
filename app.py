@@ -226,55 +226,64 @@ st.write(
     f"RSI 14: {float(latest['rsi14']):.1f}"
 )
 
-st.markdown("**Trade TP / SL Calculator · Manual test mode**")
+st.markdown("**Trade Levels · Independent planning mode**")
 st.caption(
-    "Enter a hypothetical trade to check the TP/SL mathematics. "
-    "These levels are calculated from your inputs, not generated from a validated market strategy."
+    "Entry, Stop-loss, and Take-profit are separate price levels. "
+    "Changing the market reference price will NOT move your planned levels."
 )
 trade_col1, trade_col2 = st.columns(2)
 with trade_col1:
     trade_direction = st.selectbox("Trade direction", ["BUY", "SELL"], key="trade_direction")
     entry_price = st.number_input(
-        "Entry price (USD)", min_value=0.01, value=float(price),
-        step=0.10, format="%.2f", key="manual_entry_price",
-        help="Enter the price you would use as your hypothetical entry."
+        "Planned entry (USD)", min_value=0.01, value=float(price),
+        step=0.10, format="%.2f", key="planned_entry_price",
+        help="Your planned entry price. This field is independent of the market quote."
+    )
+    planned_sl = st.number_input(
+        "Stop-loss price (USD)", min_value=0.01,
+        value=max(0.01, float(price) - 5.0), step=0.10,
+        format="%.2f", key="planned_sl_price",
+        help="Set this level independently. It will not move when Entry changes."
     )
 with trade_col2:
-    stop_distance = st.number_input(
-        "Stop-loss distance (USD)", min_value=0.01, value=5.00,
-        step=0.10, format="%.2f", key="manual_stop_distance",
-        help="Distance from entry to stop-loss, in gold price dollars."
+    planned_tp = st.number_input(
+        "Take-profit price (USD)", min_value=0.01,
+        value=float(price) + 10.0, step=0.10,
+        format="%.2f", key="planned_tp_price",
+        help="Set this level independently. It will not move when Entry changes."
     )
-    risk_reward = st.selectbox(
-        "Risk / reward ratio", [1.0, 1.5, 2.0, 2.5, 3.0],
-        index=2, format_func=lambda x: f"1 : {x:g}", key="manual_risk_reward"
-    )
+    st.metric("Live reference price", f"${float(price):,.2f}")
 
-if trade_direction == "BUY":
-    calculated_sl = entry_price - stop_distance
-    calculated_tp = entry_price + (stop_distance * risk_reward)
+risk = abs(entry_price - planned_sl)
+reward = abs(planned_tp - entry_price)
+valid_direction = (
+    planned_sl < entry_price < planned_tp if trade_direction == "BUY"
+    else planned_tp < entry_price < planned_sl
+)
+if risk <= 0 or reward <= 0:
+    st.error("Entry, SL, and TP must be different prices.")
+elif not valid_direction:
+    expected = "SL below Entry and TP above Entry" if trade_direction == "BUY" else "TP below Entry and SL above Entry"
+    st.error(f"Invalid {trade_direction} levels. Set {expected}.")
 else:
-    calculated_sl = entry_price + stop_distance
-    calculated_tp = entry_price - (stop_distance * risk_reward)
-
-if calculated_sl <= 0 or calculated_tp <= 0:
-    st.error("These inputs produce a price level at or below zero. Increase the entry price or reduce the distances.")
-else:
-    st.caption("Calculated levels")
+    rr = reward / risk
+    st.caption("Your independent planned levels")
     level_a, level_b, level_c, level_d = st.columns(4)
     level_a.metric("Entry", f"${entry_price:,.2f}")
-    level_b.metric("Stop-loss", f"${calculated_sl:,.2f}")
-    level_c.metric("Take-profit", f"${calculated_tp:,.2f}")
-    level_d.metric("Risk / reward", f"1 : {risk_reward:g}")
+    level_b.metric("Stop-loss", f"${planned_sl:,.2f}")
+    level_c.metric("Take-profit", f"${planned_tp:,.2f}")
+    level_d.metric("Risk / reward", f"1 : {rr:.2f}")
     st.success(
-        f"{trade_direction} setup calculated: risk distance "
-        f"${stop_distance:,.2f} · target distance ${stop_distance * risk_reward:,.2f}."
+        f"{trade_direction} plan is mathematically valid: risk ${risk:,.2f} · "
+        f"potential reward ${reward:,.2f}."
     )
 
 st.info(
-    "Test mode only: changing the entry price, stop distance, or risk/reward recalculates the levels. "
-    "This calculator does not check support/resistance, volatility, spread, slippage, or whether the trade "
-    "would reach TP or SL first. Compare the result with your CXM MT5 demo chart. No order is sent."
+    "Planning mode only: these three levels are independent and stay where you set them, "
+    "even when the live reference price moves. The app does not yet choose Entry, SL, or TP "
+    "automatically from market structure. XAUS currently supplies sampled prices, not genuine "
+    "broker OHLC candles, so candle-based swing levels and ATR cannot be calculated honestly yet. "
+    "No order is sent."
 )
 
 with st.expander("Latest analysis samples"):
