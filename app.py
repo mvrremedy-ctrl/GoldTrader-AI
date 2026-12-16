@@ -287,26 +287,48 @@ st.caption(
     "Entry, Stop-loss, and Take-profit are separate price levels. "
     "Changing the market reference price will NOT move your planned levels."
 )
+# Seed the planning fields once. Switching BUY/SELL resets the sample
+# levels to the correct side of the planned entry instead of retaining
+# defaults that may belong to the opposite direction.
+if "planned_entry_price" not in st.session_state:
+    st.session_state["planned_entry_price"] = float(price)
+if "trade_direction" not in st.session_state:
+    st.session_state["trade_direction"] = "BUY"
+if "planned_sl_price" not in st.session_state:
+    st.session_state["planned_sl_price"] = max(0.01, float(price) - 5.0)
+if "planned_tp_price" not in st.session_state:
+    st.session_state["planned_tp_price"] = float(price) + 10.0
+
+def reset_sample_levels_for_direction():
+    planned_entry = float(st.session_state["planned_entry_price"])
+    if st.session_state["trade_direction"] == "BUY":
+        st.session_state["planned_sl_price"] = max(0.01, planned_entry - 5.0)
+        st.session_state["planned_tp_price"] = planned_entry + 10.0
+    else:
+        st.session_state["planned_sl_price"] = planned_entry + 5.0
+        st.session_state["planned_tp_price"] = max(0.01, planned_entry - 10.0)
+
 trade_col1, trade_col2 = st.columns(2)
 with trade_col1:
-    trade_direction = st.selectbox("Trade direction", ["BUY", "SELL"], key="trade_direction")
+    trade_direction = st.selectbox(
+        "Trade direction", ["BUY", "SELL"], key="trade_direction",
+        on_change=reset_sample_levels_for_direction,
+    )
     entry_price = st.number_input(
-        "Planned entry (USD)", min_value=0.01, value=float(price),
+        "Planned entry (USD)", min_value=0.01,
         step=0.10, format="%.2f", key="planned_entry_price",
-        help="Your planned entry price. This field is independent of the market quote."
+        help="Your planned entry price. Changing it does not silently move your SL or TP."
     )
     planned_sl = st.number_input(
         "Stop-loss price (USD)", min_value=0.01,
-        value=max(0.01, float(price) - 5.0), step=0.10,
-        format="%.2f", key="planned_sl_price",
-        help="Set this level independently. It will not move when Entry changes."
+        step=0.10, format="%.2f", key="planned_sl_price",
+        help="BUY: below Entry. SELL: above Entry."
     )
 with trade_col2:
     planned_tp = st.number_input(
         "Take-profit price (USD)", min_value=0.01,
-        value=float(price) + 10.0, step=0.10,
-        format="%.2f", key="planned_tp_price",
-        help="Set this level independently. It will not move when Entry changes."
+        step=0.10, format="%.2f", key="planned_tp_price",
+        help="BUY: above Entry. SELL: below Entry."
     )
     st.metric("Live reference price", f"${float(price):,.2f}")
 
