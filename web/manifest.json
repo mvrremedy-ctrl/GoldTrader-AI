@@ -1,13 +1,17 @@
 {
+  "id": "/GoldTrader-AI/",
   "name": "GoldTrader AI",
   "short_name": "GoldTrader",
   "description": "XAUUSD market research and risk-aware analysis",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/GoldTrader-AI/",
+  "scope": "/GoldTrader-AI/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#080d14",
   "theme_color": "#080d14",
+  "prefer_related_applications": false,
   "icons": [
-    {"src":"./assets/goldtrader-mark.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
+    {"src": "/GoldTrader-AI/assets/goldtrader-mark.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any"},
+    {"src": "/GoldTrader-AI/assets/goldtrader-mark.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any"}
   ]
 }
