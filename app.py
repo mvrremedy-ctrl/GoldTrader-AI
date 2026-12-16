@@ -8,7 +8,7 @@ import streamlit as st
 
 from trade_levels import analyze_ohlc
 
-st.set_page_config(page_title="GoldTrader AI", page_icon="🟡", layout="wide")
+st.set_page_config(page_title="GoldTrader AI", page_icon="assets/goldtrader-mark.svg", layout="wide")
 
 # Product-wide visual system: responsive dark terminal with restrained gold accents.
 st.markdown("""
@@ -59,7 +59,7 @@ h1, h2, h3 { letter-spacing: -.025em; }
 }
 </style>
 <div class="gt-hero">
-  <div class="gt-kicker">MARKET INTELLIGENCE · XAUUSD</div>
+  <div style="display:flex;align-items:center;gap:14px;margin-bottom:8px;">\n    <img src="https://raw.githubusercontent.com/mvrremedy-ctrl/GoldTrader-AI/main/assets/goldtrader-mark.svg" width="58" height="58" style="border-radius:14px;" />\n    <div class="gt-kicker">MARKET INTELLIGENCE · XAUUSD</div>\n  </div>
   <div class="gt-title">GoldTrader <span style="color:#e8bf55">AI</span></div>
   <div class="gt-subtitle">Gold market research, strategy review and risk-aware analysis.</div>
   <span class="gt-pill">● READ-ONLY RESEARCH · NO ORDER EXECUTION</span>
