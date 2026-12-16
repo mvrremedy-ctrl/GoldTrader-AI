@@ -549,7 +549,8 @@ if st.button("🧠 Run Advanced AI Analysis", type="primary", key="run_advanced_
         st.error("Upload a genuine XAUUSD OHLC candle CSV in the Automatic Market-Structure Levels section first.")
     else:
         try:
-            bot_candles = pd.read_csv(uploaded_candles)
+            import io
+            bot_candles = pd.read_csv(io.BytesIO(uploaded_candles.getvalue()))
             bot_result = analyze_ohlc(bot_candles)
             required_cols = ["time", "open", "high", "low", "close"]
             bot_recent = bot_candles[required_cols].tail(120).copy()
