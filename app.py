@@ -1,84 +1,91 @@
-"""Mobile-friendly XAUUSD research dashboard. Read-only; no broker orders."""
+"""Read-only XAUUSD dashboard using XAUS spot and recorded intraday prices."""
 from datetime import datetime, timezone
+import time
 
 import pandas as pd
 import plotly.graph_objects as go
+import requests
 import streamlit as st
-import yfinance as yf
 
 st.set_page_config(page_title="GoldTrader AI", page_icon="🟡", layout="wide")
 st.title("🟡 GoldTrader AI")
 st.caption("XAUUSD research dashboard · Read-only · No trade execution")
 
-TIMEFRAMES = {
-    "5 minutes": ("5m", "5d"),
-    "15 minutes": ("15m", "1mo"),
-    "1 hour": ("1h", "3mo"),
-    "1 day": ("1d", "1y"),
-}
+API = "https://xaus.com/api/v1"
+
+@st.cache_data(ttl=30, show_spinner=False)
+def get_json(url: str, params: dict | None = None) -> dict:
+    response = requests.get(url, params=params, timeout=20)
+    response.raise_for_status()
+    return response.json()
 
 @st.cache_data(ttl=60, show_spinner=False)
-def load_gold(interval: str, period: str) -> pd.DataFrame:
-    data = yf.download(
-        "XAUUSD=X",
-        period=period,
-        interval=interval,
-        auto_adjust=False,
-        progress=False,
-        threads=False,
-    )
-    if data is None or data.empty:
-        return pd.DataFrame()
-    if isinstance(data.columns, pd.MultiIndex):
-        data.columns = data.columns.get_level_values(0)
-    data = data.rename(columns={c: str(c).lower() for c in data.columns})
-    needed = ["open", "high", "low", "close"]
-    if any(c not in data.columns for c in needed):
-        return pd.DataFrame()
-    data = data.dropna(subset=needed).copy()
-    close = data["close"]
-    data["ema20"] = close.ewm(span=20, adjust=False).mean()
-    data["ema50"] = close.ewm(span=50, adjust=False).mean()
-    delta = close.diff()
-    gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
-    loss = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
-    rs = gain / loss.replace(0, float("nan"))
-    data["rsi14"] = 100 - (100 / (1 + rs))
-    previous = close.shift(1)
-    tr = pd.concat(
-        [
-            data["high"] - data["low"],
-            (data["high"] - previous).abs(),
-            (data["low"] - previous).abs(),
-        ],
-        axis=1,
-    ).max(axis=1)
-    data["atr14"] = tr.ewm(alpha=1 / 14, adjust=False).mean()
-    return data.dropna(subset=["ema50", "rsi14", "atr14"])
+def get_intraday(hours: int) -> dict:
+    return get_json(f"{API}/intraday", {"symbol": "xau", "hours": hours})
 
 with st.sidebar:
     st.header("Settings")
-    timeframe = st.selectbox("Chart timeframe", list(TIMEFRAMES.keys()), index=0)
-    st.caption("Data source: Yahoo Finance (XAUUSD=X)")
-    refresh = st.button("↻ Refresh data", use_container_width=True)
-    if refresh:
+    hours = st.selectbox("Intraday chart range", [1, 6, 12, 24, 48], index=3, format_func=lambda x: f"{x} hours")
+    if st.button("↻ Refresh data", use_container_width=True):
         st.cache_data.clear()
 
-interval, period = TIMEFRAMES[timeframe]
-with st.spinner("Loading gold market data..."):
-    candles = load_gold(interval, period)
-
-if candles.empty or len(candles) < 5:
-    st.error("Gold data is temporarily unavailable. Please try Refresh data later.")
-    st.info("This dashboard depends on an external market-data provider and may be delayed or unavailable.")
+try:
+    spot = get_json(f"{API}/spot", {"compact": "1"})
+    series = get_intraday(hours)
+except requests.RequestException as exc:
+    st.error("Unable to reach the gold data provider right now.")
+    st.caption(f"Connection detail: {exc}")
+    st.info("Try Refresh data again later. No price or signal is being guessed.")
+    st.stop()
+except (ValueError, KeyError) as exc:
+    st.error("The data provider returned an unexpected response.")
+    st.caption(str(exc))
     st.stop()
 
-latest = candles.iloc[-1]
-previous = candles.iloc[-2]
-price = float(latest["close"])
-change = price - float(previous["close"])
-change_pct = (change / float(previous["close"])) * 100 if float(previous["close"]) else 0.0
+state = spot.get("data_state", {})
+status = state.get("status", "unknown")
+price = spot.get("spot_usd_oz")
+price_as_of = spot.get("price_as_of") or state.get("as_of") or spot.get("updated_at")
+if price is None or status == "unavailable":
+    st.error("A real gold spot price is not currently available.")
+    st.stop()
 
+age = state.get("age_seconds")
+if status == "stale":
+    st.warning(f"Provider reports a stale last-known real price. Age reported: {age} seconds. Do not use it as a live quote.")
+elif status != "fresh":
+    st.warning(f"Provider freshness status: {status}. Verify the timestamp before using this information.")
+
+points = series.get("points", [])
+if not points:
+    st.warning("No intraday observations are available for the selected range. The spot quote is shown, but no chart signal can be calculated.")
+    st.metric("Gold spot (USD / troy oz)", f"${float(price):,.2f}")
+    st.caption(f"Price timestamp: {price_as_of or 'not supplied'} · Source: XAUS")
+    st.stop()
+
+df = pd.DataFrame(points)
+if not {"t", "p"}.issubset(df.columns):
+    st.error("Intraday data format was not recognized.")
+    st.stop()
+
+df["time"] = pd.to_datetime(df["t"], unit="s", utc=True)
+df["close"] = pd.to_numeric(df["p"], errors="coerce")
+df = df.dropna(subset=["time", "close"]).sort_values("time").drop_duplicates("time")
+if len(df) < 50:
+    st.warning(f"Only {len(df)} intraday observations are available. At least 50 are needed for the EMA 50 analysis.")
+    st.metric("Gold spot (USD / troy oz)", f"${float(price):,.2f}")
+    st.caption(f"Price timestamp: {price_as_of or 'not supplied'} · Source: XAUS")
+    st.stop()
+
+df["ema20"] = df["close"].ewm(span=20, adjust=False).mean()
+df["ema50"] = df["close"].ewm(span=50, adjust=False).mean()
+delta = df["close"].diff()
+gain = delta.clip(lower=0).ewm(alpha=1/14, adjust=False).mean()
+loss = (-delta.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean()
+rs = gain / loss.replace(0, float("nan"))
+df["rsi14"] = 100 - 100 / (1 + rs)
+
+latest = df.iloc[-1]
 if latest["ema20"] > latest["ema50"] and 50 < latest["rsi14"] < 70:
     signal = "BUY"
     reason = "EMA20 is above EMA50 and RSI shows positive, non-extreme momentum."
@@ -89,57 +96,40 @@ else:
     signal = "WAIT"
     reason = "Trend and momentum conditions do not agree."
 
-st.caption(f"Last candle time: {candles.index[-1]} · Data checked: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
-a, b, c, d = st.columns(4)
-a.metric("Gold price (USD/oz)", f"${price:,.2f}", f"{change:+.2f} ({change_pct:+.2f}%)")
+a, b, c = st.columns(3)
+a.metric("Gold spot (USD / troy oz)", f"${float(price):,.2f}")
 b.metric("Research signal", signal)
 c.metric("RSI (14)", f"{float(latest['rsi14']):.1f}")
-d.metric("ATR (14)", f"${float(latest['atr14']):.2f}")
 
-if signal == "BUY":
-    st.success("BUY research condition detected")
-elif signal == "SELL":
-    st.error("SELL research condition detected")
-else:
-    st.warning("WAIT — no clear research condition")
-
+st.caption(f"Spot timestamp: {price_as_of or 'not supplied'} · Last intraday sample: {latest['time']} · XAUS data status: {status}")
+if status == "fresh":
+    st.success("Provider reports a fresh spot quote.")
 st.write(reason)
-st.caption("This is a rule-based indicator signal, not a prediction or a recommendation to trade.")
+st.caption("Signal is calculated from recorded intraday price samples, not broker candles. It is a rule-based research output, not a prediction or trade recommendation.")
 
-chart = go.Figure()
-chart.add_trace(go.Candlestick(
-    x=candles.index, open=candles["open"], high=candles["high"],
-    low=candles["low"], close=candles["close"], name="XAUUSD"
-))
-chart.add_trace(go.Scatter(x=candles.index, y=candles["ema20"], name="EMA 20", line=dict(width=1.5)))
-chart.add_trace(go.Scatter(x=candles.index, y=candles["ema50"], name="EMA 50", line=dict(width=1.5)))
-chart.update_layout(
-    title=f"XAUUSD · {timeframe}",
-    xaxis_title="Time",
-    yaxis_title="USD per troy ounce",
-    xaxis_rangeslider_visible=False,
-    height=520,
-    margin=dict(l=10, r=10, t=45, b=10),
+fig = go.Figure()
+fig.add_trace(go.Scatter(x=df["time"], y=df["close"], name="Recorded XAU price", mode="lines"))
+fig.add_trace(go.Scatter(x=df["time"], y=df["ema20"], name="EMA 20", mode="lines"))
+fig.add_trace(go.Scatter(x=df["time"], y=df["ema50"], name="EMA 50", mode="lines"))
+fig.update_layout(
+    title=f"Recorded XAU/USD prices · Last {hours} hours",
+    xaxis_title="Time (UTC)", yaxis_title="USD per troy ounce",
+    height=500, margin=dict(l=10, r=10, t=45, b=10),
     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
 )
-st.plotly_chart(chart, use_container_width=True)
+st.plotly_chart(fig, use_container_width=True)
 
-st.subheader("Indicator details")
 left, right = st.columns(2)
-with left:
-    st.metric("EMA 20", f"${float(latest['ema20']):,.2f}")
-    st.metric("EMA 50", f"${float(latest['ema50']):,.2f}")
-with right:
-    st.metric("ATR 14", f"${float(latest['atr14']):,.2f}")
-    st.metric("Candles analyzed", f"{len(candles):,}")
+left.metric("EMA 20", f"${float(latest['ema20']):,.2f}")
+right.metric("EMA 50", f"${float(latest['ema50']):,.2f}")
 
-with st.expander("Latest candle data"):
-    st.dataframe(candles.tail(10).sort_index(ascending=False), use_container_width=True)
+with st.expander("Latest recorded samples"):
+    st.dataframe(df[["time", "close", "ema20", "ema50", "rsi14"]].tail(15).sort_values("time", ascending=False), use_container_width=True)
 
 st.divider()
 st.warning(
-    "Important: Yahoo Finance data can be delayed, incomplete, or different from your broker's MT5 feed. "
-    "Use this for learning and demo research only. Confirm every price on MT5. "
-    "No stop-loss, take-profit, or order is sent by this app."
+    "XAUS provides indicative spot reference prices, not tradable broker quotes. "
+    "The intraday series is sampled price data, not true OHLC candles; no candle open/high/low or ATR is fabricated. "
+    "Compare every observation with your MT5 broker feed. No order, stop-loss, or take-profit is sent."
 )
-st.caption("GoldTrader AI · Prototype · Not financial advice")
+st.markdown("Data source: [XAUS Gold Data API](https://xaus.com/api/) · Prototype only · Not financial advice")
