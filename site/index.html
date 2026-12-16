@@ -1,56 +1,22 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#080d14">
-  <meta name="description" content="GoldTrader AI — XAUUSD market research, strategy review and risk-aware analysis.">
-  <link rel="manifest" href="/GoldTrader-AI/manifest.json">
-  <link rel="icon" href="./assets/goldtrader-mark.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/GoldTrader-AI/assets/goldtrader-mark.svg">
-  <link rel="stylesheet" href="./styles.css">
-  <title>GoldTrader AI</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07090d"><meta name="description" content="GoldTrader AI — clear XAUUSD market research, technical analysis and risk planning.">
+<link rel="manifest" href="/GoldTrader-AI/manifest.json"><link rel="icon" href="./assets/goldtrader-mark.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/GoldTrader-AI/assets/goldtrader-mark.svg"><link rel="stylesheet" href="./styles.css">
+<title>GoldTrader AI — Market Intelligence</title>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="./"><img src="./assets/goldtrader-mark.svg" alt="GT"><span>GOLDTRADER <b>AI</b></span></a>
-    <div class="top-actions"><span class="live-dot"></span><span id="connection">Connecting</span><button id="install-app" class="install-btn" hidden>Install app</button><button id="refresh" class="icon-btn" aria-label="Refresh data">↻</button></div>
-  </header>
-  <main class="shell">
-    <section class="hero">
-      <div class="eyebrow">MARKET INTELLIGENCE · XAUUSD</div>
-      <h1>Gold market, <span>clearly analysed.</span></h1>
-      <p>Research, strategy review and risk-aware analysis in one workspace.</p>
-      <div class="read-only">● READ-ONLY RESEARCH <i>·</i> NO ORDER EXECUTION</div>
-    </section>
-    <section class="metric-grid">
-      <article class="metric"><div class="metric-label">Gold spot <small>USD / troy oz</small></div><div id="price" class="metric-value">—</div><div id="price-time" class="muted">Waiting for provider</div></article>
-      <article class="metric"><div class="metric-label">Research signal</div><div id="signal" class="metric-value">—</div><div id="signal-reason" class="muted">Awaiting enough data</div></article>
-      <article class="metric"><div class="metric-label">RSI <small>(14)</small></div><div id="rsi" class="metric-value">—</div><div class="muted">Momentum indicator</div></article>
-    </section>
-    <section class="panel">
-      <div class="section-head"><div><div class="eyebrow">MARKET OVERVIEW</div><h2>XAUUSD price action</h2></div><div class="controls"><select id="range"><option value="1">1 hour</option><option value="6">6 hours</option><option value="12">12 hours</option><option value="24" selected>24 hours</option><option value="48">48 hours</option></select><select id="interval"><option value="5">5 min</option><option value="15">15 min</option><option value="60">1 hour</option></select></div></div>
-      <div class="chart-wrap"><canvas id="chart" aria-label="XAUUSD reference price chart"></canvas><div id="chart-empty" class="chart-empty">Loading genuine provider observations…</div></div>
-      <div class="legend"><span><i class="legend-price"></i> Reference price</span><span><i class="legend-ema20"></i> EMA 20</span><span><i class="legend-ema50"></i> EMA 50</span></div>
-      <p id="data-note" class="footnote">Source: XAUS · Sampled spot observations, not broker OHLC candles.</p>
-    </section>
-    <section class="two-col">
-      <article class="panel">
-        <div class="eyebrow">RISK PLANNER</div><h2>Manual trade levels</h2><p class="muted">Hypothetical planning only. No orders are placed.</p>
-        <label>Direction<select id="direction"><option>BUY</option><option>SELL</option></select></label>
-        <div class="field-grid"><label>Entry<input id="entry" type="number" step="0.01" inputmode="decimal"></label><label>Stop-loss<input id="sl" type="number" step="0.01" inputmode="decimal"></label><label>Take-profit<input id="tp" type="number" step="0.01" inputmode="decimal"></label></div>
-        <div id="risk-result" class="result">Enter levels to calculate risk / reward.</div>
-      </article>
-      <article class="panel">
-        <div class="eyebrow">AUTOMATIC ANALYSIS</div><h2>Market bias</h2>
-        <div class="bias-row"><span>EMA 20</span><b id="ema20">—</b></div><div class="bias-row"><span>EMA 50</span><b id="ema50">—</b></div><div class="bias-row"><span>MT5 demo connection</span><b class="muted">Not connected</b></div>
-        <p id="analysis-explain" class="muted">The research signal will appear when sufficient observations are available.</p>
-      </article>
-    </section>
-    <section class="panel feature-panel"><div class="eyebrow">STRATEGY WORKSPACE</div><h2>Strategy Knowledge Base</h2><p>Upload strategy notes and candle data for review. These tools need a secure analysis service before they can be enabled in this standalone version.</p><div class="feature-status">Backend connection required · Not enabled yet</div></section>
-    <section class="panel feature-panel"><div class="eyebrow">ADVANCED RESEARCH</div><h2>GoldTrader AI Bot</h2><p>Strategy-aware XAUUSD research using completed broker candles. AI requests will run through a protected server endpoint; your API key will never be placed in this website.</p><div class="feature-status">Secure backend required · No trade execution</div></section>
-    <footer><img src="./assets/goldtrader-mark.svg" alt="" width="24"><span>GOLDTRADER AI</span><span class="muted">Prototype · Not financial advice · No order execution</span></footer>
-  </main>
-  <script src="./app.js" defer></script>
-</body>
-</html>
+<header class="topbar"><a class="brand" href="#home"><img src="./assets/goldtrader-mark.svg" alt="GT"><span>GOLDTRADER <b>AI</b></span></a><div class="top-actions"><span class="live-dot"></span><span id="connection">Connecting</span><button id="install-app" class="install-btn" hidden>Install app</button><button id="refresh" class="icon-btn" aria-label="Refresh market data">↻</button><button id="menu-open" class="menu-btn" aria-label="Open navigation">☰</button></div></header>
+<div class="ticker"><span class="ticker-label">MARKET WATCH</span><span>XAUUSD <b id="ticker-price">Loading…</b> <small id="ticker-state">GOLD SPOT · USD/OZ</small></span><span class="ticker-note">REFERENCE DATA · NOT BROKER EXECUTION</span></div>
+<div id="nav-backdrop" class="nav-backdrop" hidden></div><nav id="nav-drawer" class="nav-drawer" aria-label="Main navigation" aria-hidden="true"><div class="drawer-head"><span>GOLDTRADER <b>AI</b></span><button id="menu-close" class="icon-btn" aria-label="Close navigation">×</button></div><a href="#home">Home</a><a href="#market">Market analysis</a><a href="#signals">AI research signal</a><a href="#risk">Risk planner</a><a href="#strategy">Strategy workspace</a><a href="#assistant">Advanced AI research</a><div class="drawer-note">Read-only research · No order execution</div></nav>
+<main id="home" class="shell">
+<section class="hero"><div class="hero-content"><div class="eyebrow"><i></i> XAUUSD MARKET INTELLIGENCE · LIVE DATA</div><h1>Trade gold with <span>a clearer plan.</span></h1><p>Understand gold price action, review technical signals and plan risk — all in one focused research workspace.</p><div class="hero-actions"><a class="btn btn-primary" href="#market">Explore market <span>↗</span></a><a class="btn btn-secondary" href="#signals">View research signal <span>⌁</span></a></div><div class="hero-trust"><span>✦</span> Independent research tools <b>·</b> No automatic trading</div></div><div class="hero-orbit"><div class="orbit-ring ring-one"></div><div class="orbit-ring ring-two"></div><div class="gold-core"><span>Au</span><small>GOLD / XAUUSD</small></div><div class="orbit-point point-one"></div><div class="orbit-point point-two"></div><div class="orbit-point point-three"></div></div></section>
+<section class="metric-grid" id="signals"><article class="metric"><div class="metric-label">Gold spot <small>USD / troy oz</small></div><div id="price" class="metric-value">—</div><div id="price-time" class="muted">Waiting for provider</div></article><article class="metric"><div class="metric-label">Research signal</div><div id="signal" class="metric-value">WAIT</div><div id="signal-reason" class="muted">Awaiting sufficient observations</div></article><article class="metric"><div class="metric-label">RSI <small>(14)</small></div><div id="rsi" class="metric-value">—</div><div class="muted">Momentum indicator</div></article></section>
+<section class="panel" id="market"><div class="section-head"><div><div class="eyebrow">01 / MARKET OVERVIEW</div><h2>XAUUSD price action</h2><p class="muted">Reference spot observations with EMA trend overlays.</p></div><div class="controls"><select id="range"><option value="1">1 hour</option><option value="6">6 hours</option><option value="12">12 hours</option><option value="24" selected>24 hours</option><option value="48">48 hours</option></select><select id="interval"><option value="5">5 min</option><option value="15">15 min</option><option value="60">1 hour</option></select></div></div><div class="chart-wrap"><canvas id="chart" aria-label="XAUUSD reference price chart"></canvas><div id="chart-empty" class="chart-empty">Loading genuine provider observations…</div></div><div class="legend"><span><i class="legend-price"></i> Reference price</span><span><i class="legend-ema20"></i> EMA 20</span><span><i class="legend-ema50"></i> EMA 50</span></div><p id="data-note" class="footnote">Source: XAUS · Sampled spot observations, not broker OHLC candles.</p></section>
+<section class="two-col"><article class="panel"><div class="eyebrow">02 / TECHNICAL SNAPSHOT</div><h2>Market structure</h2><div class="bias-row"><span>EMA 20</span><b id="ema20">—</b></div><div class="bias-row"><span>EMA 50</span><b id="ema50">—</b></div><div class="bias-row"><span>MT5 connection</span><b class="muted">Not connected</b></div><p id="analysis-explain" class="muted">The research signal appears when sufficient observations are available.</p></article><article class="panel" id="risk"><div class="eyebrow">03 / RISK MANAGEMENT</div><h2>Trade plan calculator</h2><p class="muted">Test hypothetical entry, stop-loss and take-profit levels. No orders are placed.</p><label>Direction<select id="direction"><option>BUY</option><option>SELL</option></select></label><div class="field-grid"><label>Entry<input id="entry" type="number" step="0.01" inputmode="decimal"></label><label>Stop-loss<input id="sl" type="number" step="0.01" inputmode="decimal"></label><label>Take-profit<input id="tp" type="number" step="0.01" inputmode="decimal"></label></div><div id="risk-result" class="result">Enter levels to calculate risk / reward.</div></article></section>
+<section class="feature-grid"><article class="panel feature-panel" id="strategy"><div class="feature-icon">⌘</div><div class="eyebrow">04 / STRATEGY WORKSPACE</div><h2>Strategy Knowledge Base</h2><p>Bring your trading rules and research notes together. Strategy uploads and document analysis will be enabled when the secure backend is connected.</p><div class="feature-status">Backend connection required</div></article><article class="panel feature-panel" id="assistant"><div class="feature-icon">✧</div><div class="eyebrow">05 / ADVANCED RESEARCH</div><h2>GoldTrader AI assistant</h2><p>Planned strategy-aware analysis using completed broker candles, with clear invalidation and risk notes. No API keys are exposed in the browser.</p><div class="feature-status">Secure AI service in development</div></article></section>
+<section class="closing"><div class="eyebrow">RESEARCH FIRST. RISK ALWAYS.</div><h2>Make every gold decision with a plan.</h2><p>Use independent analysis to support your own decisions — never as a guarantee of results.</p><a href="#market" class="text-link">Back to market overview ↑</a></section>
+<footer><img src="./assets/goldtrader-mark.svg" alt="" width="26"><span>GOLDTRADER AI</span><span class="muted">Prototype · Not financial advice · No order execution</span></footer>
+</main><script src="./app.js" defer></script>
+</body></html>
