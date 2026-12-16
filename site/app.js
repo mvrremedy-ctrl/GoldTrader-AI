@@ -1,9 +1,18 @@
 const API="https://xaus.com/api/v1";let installPrompt=null;const installButton=document.getElementById("install-app");window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;installButton.hidden=false});installButton?.addEventListener("click",async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installButton.hidden=true});window.addEventListener("appinstalled",()=>{installButton.hidden=true;});const $=id=>document.getElementById(id);let points=[],price=null;const drawer=$("nav-drawer"),backdrop=$("nav-backdrop");
 function setupMt5ConnectionPage(){
-const server=$("mt5-server"),save=$("mt5-save-server"),clear=$("mt5-clear-server"),message=$("mt5-setup-message");
-if(!server||!save||!clear||!message)return;
-save.addEventListener("click",()=>{const value=server.value.trim();if(!value){message.textContent="Enter the exact MT5 demo server name shown in your CXM account details.";return}message.textContent="Server name entered for setup: "+value+". This is not a live connection. A secure MT5 bridge or supported CXM API is still required.";});
-clear.addEventListener("click",()=>{server.value="";message.textContent="Server name cleared. No broker credentials have been saved.";});
+const broker=$("broker-select"),environment=$("broker-environment"),server=$("broker-server"),configure=$("broker-configure"),reset=$("broker-reset"),brokerMsg=$("broker-message");
+const bridgeCheck=$("mt5-check-bridge"),guide=$("mt5-connector-guide"),bridgeMsg=$("mt5-connector-message");
+if(configure)configure.addEventListener("click",()=>{
+const name=broker.value,env=environment.value,value=server.value.trim();
+if(env!=="Demo"){brokerMsg.textContent="For safety, only demo accounts are enabled during the first integration stage.";return}
+if(!value){brokerMsg.textContent="Enter the exact MT5 demo server name from your broker's account details.";return}
+brokerMsg.textContent=name+" · MT5 · Demo server details look filled in ("+value+"). Broker authentication and live data are not connected yet; the MT5 bridge/backend is still required.";
+$("broker-status-title").textContent="Broker details entered · Not connected";
+$("broker-status-detail").textContent=name+" demo · "+value+" · Waiting for secure MT5 bridge";
+});
+if(reset)reset.addEventListener("click",()=>{server.value="";broker.value="CXM";environment.value="Demo";$("broker-status-title").textContent="Broker not connected";$("broker-status-detail").textContent="No broker data session is active.";brokerMsg.textContent="Details cleared. No account credentials have been saved."});
+if(bridgeCheck)bridgeCheck.addEventListener("click",()=>{bridgeMsg.textContent="No connector endpoint is deployed yet, so a real bridge check cannot run. Next engineering step: deploy the authenticated read-only backend and build the Windows MT5 connector."});
+if(guide)guide.addEventListener("click",()=>{bridgeMsg.textContent="Requirements: a Windows MT5 terminal or Windows VPS, a reviewed read-only Expert Advisor, an HTTPS backend with per-user pairing/authentication, and a demo account. Chrome Desktop mode on Android alone cannot host the connector."});
 }
 setupMt5ConnectionPage();
 function closeMenu(){drawer.classList.remove("open");drawer.setAttribute("aria-hidden","true");backdrop.hidden=true;document.body.classList.remove("nav-open");$("menu-open").setAttribute("aria-expanded","false")}
