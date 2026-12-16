@@ -6,6 +6,8 @@ import plotly.graph_objects as go
 import requests
 import streamlit as st
 
+from trade_levels import analyze_ohlc
+
 st.set_page_config(page_title="GoldTrader AI", page_icon="🟡", layout="wide")
 st.title("🟡 GoldTrader AI")
 st.caption("XAUUSD research dashboard · Read-only · No trade execution")
@@ -285,6 +287,51 @@ st.info(
     "broker OHLC candles, so candle-based swing levels and ATR cannot be calculated honestly yet. "
     "No order is sent."
 )
+
+
+st.subheader("Automatic Market-Structure Levels · Candle Data Test")
+st.caption(
+    "Upload completed XAUUSD OHLC candles from your broker. The engine checks EMA trend, "
+    "confirmed swing breakouts, and ATR-buffered swing stops. It never uses the XAUS spot line as candles."
+)
+uploaded_candles = st.file_uploader(
+    "Upload XAUUSD candle CSV",
+    type=["csv"],
+    help="Required columns: time, open, high, low, close. Use completed candles from one timeframe."
+)
+if uploaded_candles is not None:
+    try:
+        candle_input = pd.read_csv(uploaded_candles)
+        candle_result = analyze_ohlc(candle_input)
+        st.metric("Candle-data setup", candle_result["signal"])
+        st.write(candle_result["reason"])
+        if candle_result["signal"] in ("BUY", "SELL"):
+            st.caption("Levels calculated from the uploaded candle file, not a live MT5 connection.")
+            ca, cb, cc, cd = st.columns(4)
+            ca.metric("Entry", f"${candle_result['entry']:,.2f}")
+            cb.metric("Stop-loss", f"${candle_result['stop_loss']:,.2f}")
+            cc.metric("Take-profit", f"${candle_result['take_profit']:,.2f}")
+            cd.metric("Risk / reward", f"1 : {candle_result['risk_reward']:.2f}")
+            st.write(
+                f"ATR(14): ${candle_result['atr']:,.2f} · "
+                f"Last candle: {candle_result['candle_time']}"
+            )
+        else:
+            if "atr" in candle_result:
+                st.caption(
+                    f"ATR(14): ${candle_result['atr']:,.2f} · "
+                    f"Last confirmed support: ${candle_result['support']:,.2f} · "
+                    f"Last confirmed resistance: ${candle_result['resistance']:,.2f}"
+                )
+    except (ValueError, TypeError, KeyError, pd.errors.ParserError) as exc:
+        st.error(f"Could not read this candle CSV: {exc}")
+    except Exception as exc:
+        st.error(f"Candle analysis could not be completed: {exc}")
+else:
+    st.info(
+        "Waiting for genuine broker candles. Until a CSV is uploaded, this section will not "
+        "invent automatic Entry, SL, or TP values. The next step is connecting read-only CXM MT5 candle data."
+    )
 
 with st.expander("Latest analysis samples"):
     st.dataframe(
