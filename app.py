@@ -9,8 +9,62 @@ import streamlit as st
 from trade_levels import analyze_ohlc
 
 st.set_page_config(page_title="GoldTrader AI", page_icon="🟡", layout="wide")
-st.title("🟡 GoldTrader AI")
-st.caption("XAUUSD research dashboard · Read-only · No trade execution")
+
+# Product-wide visual system: responsive dark terminal with restrained gold accents.
+st.markdown("""
+<style>
+:root { color-scheme: dark; }
+.stApp {
+  background: radial-gradient(ellipse at 12% 0%, rgba(190,145,43,.10), transparent 34%),
+              linear-gradient(180deg, #0b1118 0%, #101923 100%);
+  color: #e8edf3;
+}
+.block-container { max-width: 1440px; padding-top: 1.5rem; padding-bottom: 3rem; }
+[data-testid="stSidebar"] { background: #0b121a; border-right: 1px solid #25313d; }
+[data-testid="stMetric"] {
+  background: linear-gradient(145deg, rgba(25,38,50,.96), rgba(16,26,36,.96));
+  border: 1px solid #2a3947; border-radius: 14px; padding: 15px 17px;
+}
+[data-testid="stMetricLabel"] { color: #9eacb9; }
+[data-testid="stMetricValue"] { color: #f3c85b; }
+.stButton > button, .stDownloadButton > button {
+  border-radius: 10px; border: 1px solid #80672d;
+  background: linear-gradient(135deg, #d6ad49, #a9822f);
+  color: #10151b; font-weight: 700; min-height: 2.6rem;
+}
+.stButton > button:hover, .stDownloadButton > button:hover {
+  border-color: #f3d37d; color: #080d12; background: #e8c66e;
+}
+div[data-testid="stExpander"], div[data-testid="stFileUploader"], div[data-testid="stDataFrame"] {
+  border-color: #2b3b49; border-radius: 12px;
+}
+input, textarea, [data-baseweb="select"] > div { border-radius: 9px !important; }
+h1, h2, h3 { letter-spacing: -.025em; }
+.gt-hero {
+  padding: 22px 24px; margin: 0 0 18px 0; border-radius: 18px;
+  border: 1px solid #34414d;
+  background: linear-gradient(115deg, rgba(32,45,57,.98), rgba(16,25,35,.98));
+}
+.gt-kicker { color: #e6bd58; font-size: .72rem; font-weight: 800; letter-spacing: .18em; }
+.gt-title { color: #f4f6f8; font-size: clamp(1.7rem, 4vw, 2.35rem); font-weight: 850; margin: 5px 0; }
+.gt-subtitle { color: #a9b5c0; font-size: .92rem; }
+.gt-pill {
+  display: inline-block; padding: 5px 10px; border-radius: 99px;
+  border: 1px solid #3c594c; color: #79d9a9; background: #14271f;
+  font-size: .72rem; font-weight: 700; margin-top: 10px;
+}
+@media (max-width: 640px) {
+  .block-container { padding: 1rem .8rem 2rem .8rem; }
+  .gt-hero { padding: 17px; }
+}
+</style>
+<div class="gt-hero">
+  <div class="gt-kicker">MARKET INTELLIGENCE · XAUUSD</div>
+  <div class="gt-title">GoldTrader <span style="color:#e8bf55">AI</span></div>
+  <div class="gt-subtitle">Gold market research, strategy review and risk-aware analysis.</div>
+  <span class="gt-pill">● READ-ONLY RESEARCH · NO ORDER EXECUTION</span>
+</div>
+""", unsafe_allow_html=True)
 
 API = "https://xaus.com/api/v1"
 
