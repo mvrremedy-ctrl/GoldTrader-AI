@@ -8,7 +8,7 @@ import streamlit as st
 
 from trade_levels import analyze_ohlc
 
-st.set_page_config(page_title="GoldTrader AI", page_icon="https://raw.githubusercontent.com/mvrremedy-ctrl/GoldTrader-AI/main/assets/goldtrader-mark.svg", layout="wide")
+st.set_page_config(page_title="GoldTrader AI", page_icon="assets/goldtrader-mark.svg", layout="wide")
 
 # Product-wide visual system: responsive dark terminal with restrained gold accents.
 st.markdown("""
