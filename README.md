@@ -1,28 +1,51 @@
-# GoldTrader-AI
+# GoldTrader AI
 
-A mobile-friendly XAUUSD (gold) market research dashboard.
+A mobile-friendly XAUUSD (gold) market research prototype, being prepared for a future Android / Google Play release.
 
-## Current features
+## Current web prototype
 - Indicative XAU/USD spot quote from the XAUS Gold Data API
 - Recorded intraday price series (1 to 48 hours)
-- Line chart with EMA 20 and EMA 50
-- RSI 14 and a rule-based BUY / SELL / WAIT research signal
-- Manual refresh; cached requests for 30–60 seconds
-- Provider freshness status and source timestamps
+- EMA 20, EMA 50, RSI 14, and a basic rule-based BUY / SELL / WAIT research signal
+- Approximate time-bucket analysis from irregularly sampled prices
+- Manual refresh, caching, and provider freshness indicators
+- Manual hypothetical risk/reward calculator
 
-## Deploy on Streamlit Community Cloud
+## Important current limitations
+- This repository currently contains a **Streamlit web prototype**, not a published Android app.
+- XAUS spot prices are indicative reference prices, not executable CXM broker quotes.
+- XAUS intraday points are irregularly sampled observations, not genuine OHLC candles. The app must not invent candle open/high/low values or ATR.
+- The current signal is a simple rule-based research output, not a trained AI model and not a proven profitable strategy.
+- There is no CXM / MT5 connection, account connection, order execution, or push-notification service yet.
+- Do not use this prototype as a basis for live trading decisions.
+
+## Product direction
+The planned business model is Free + Premium:
+- Free: core gold dashboard and basic educational market analysis.
+- Premium (planned): additional analysis tools, saved signal history, and configurable alerts.
+- Premium features will not be advertised as available until implemented and tested.
+
+## Development milestones
+1. Improve the mobile web experience and make the product's data limitations clear.
+2. Build a secure, testable market-data service and evaluate read-only CXM MT5 demo integration.
+3. Add validated analysis, backtesting, transparent performance reporting, and user controls.
+4. Build and test the Android app / release bundle (AAB), privacy disclosures, and Google Play listing.
+5. Complete Google Play declarations, closed testing where applicable, and applicable legal/regulatory checks before launch.
+
+## Security and safety
+- Never commit broker passwords, account numbers, investor passwords, API keys, or other secrets.
+- Never ask users to send credentials in chat or store them in source code.
+- Start broker integration in read-only demo mode. Any future order-placement feature would require a separate security review, explicit user consent, and robust safeguards.
+- Clearly disclose data source, timestamps, delays, and known limitations.
+- No guarantee of profit. Trading CFDs and leveraged products involves substantial risk.
+
+## Run locally
+Install dependencies from `requirements.txt`, then run:
+
+```bash
+streamlit run app.py
+```
+
+## Streamlit Community Cloud
 - Repository: `mvrremedy-ctrl/GoldTrader-AI`
 - Branch: `main`
-- Main file path: `app.py`
-
-## Data limitations
-- XAUS provides indicative spot reference prices, not tradable broker quotes.
-- The intraday endpoint provides sampled prices, not true OHLC candles. The app therefore uses a line chart and does not invent candle open/high/low values or ATR.
-- Signals are computed from sampled third-party data and may differ from your MT5 broker feed.
-- Check provider freshness and compare every price with MT5.
-
-## Safety
-- Educational/research prototype only. No guarantee of profit and not financial advice.
-- This app does not connect to a broker or place orders.
-- Never commit broker passwords, account numbers, API keys, or other secrets.
-- Demo-test and verify data before relying on any analysis.
+- Main file: `app.py`
