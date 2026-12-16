@@ -156,6 +156,33 @@ left, right = st.columns(2)
 left.metric("EMA 20", f"${float(latest['ema20']):,.2f}")
 right.metric("EMA 50", f"${float(latest['ema50']):,.2f}")
 
+st.subheader("Manual risk / reward calculator")
+st.caption("Enter your own hypothetical levels. This calculator does not generate trade entries or send orders.")
+direction = st.radio("Hypothetical direction", ["BUY", "SELL"], horizontal=True)
+entry = st.number_input("Entry price (USD)", min_value=0.0, value=0.0, step=0.10, format="%.2f")
+stop = st.number_input("Stop-loss price (USD)", min_value=0.0, value=0.0, step=0.10, format="%.2f")
+target = st.number_input("Take-profit price (USD)", min_value=0.0, value=0.0, step=0.10, format="%.2f")
+
+if entry > 0 and stop > 0 and target > 0:
+    if direction == "BUY":
+        risk_distance = entry - stop
+        reward_distance = target - entry
+    else:
+        risk_distance = stop - entry
+        reward_distance = entry - target
+
+    if risk_distance <= 0 or reward_distance <= 0:
+        st.error("Invalid levels: for BUY, stop must be below entry and target above entry. For SELL, stop must be above entry and target below entry.")
+    else:
+        rr = reward_distance / risk_distance
+        x, y, z = st.columns(3)
+        x.metric("Risk distance", f"${risk_distance:.2f}")
+        y.metric("Reward distance", f"${reward_distance:.2f}")
+        z.metric("Reward / risk", f"1 : {rr:.2f}")
+        st.caption("Distances are in USD per troy ounce. Actual account profit/loss depends on your broker's contract size, lot size, spread, commission, and execution.")
+else:
+    st.info("Enter all three prices to calculate the hypothetical reward-to-risk ratio.")
+
 with st.expander("Latest analysis samples"):
     st.dataframe(
         analysis_df[["time", "close", "ema20", "ema50", "rsi14"]]
