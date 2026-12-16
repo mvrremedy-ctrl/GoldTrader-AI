@@ -226,17 +226,55 @@ st.write(
     f"RSI 14: {float(latest['rsi14']):.1f}"
 )
 
-st.markdown("**Trade levels**")
-level_a, level_b, level_c, level_d = st.columns(4)
-level_a.metric("Entry", "Pending")
-level_b.metric("Stop-loss", "Pending")
-level_c.metric("Take-profit", "Pending")
-level_d.metric("Risk / reward", "Pending")
+st.markdown("**Trade TP / SL Calculator · Manual test mode**")
+st.caption(
+    "Enter a hypothetical trade to check the TP/SL mathematics. "
+    "These levels are calculated from your inputs, not generated from a validated market strategy."
+)
+trade_col1, trade_col2 = st.columns(2)
+with trade_col1:
+    trade_direction = st.selectbox("Trade direction", ["BUY", "SELL"], key="trade_direction")
+    entry_price = st.number_input(
+        "Entry price (USD)", min_value=0.01, value=float(price),
+        step=0.10, format="%.2f", key="manual_entry_price",
+        help="Enter the price you would use as your hypothetical entry."
+    )
+with trade_col2:
+    stop_distance = st.number_input(
+        "Stop-loss distance (USD)", min_value=0.01, value=5.00,
+        step=0.10, format="%.2f", key="manual_stop_distance",
+        help="Distance from entry to stop-loss, in gold price dollars."
+    )
+    risk_reward = st.selectbox(
+        "Risk / reward ratio", [1.0, 1.5, 2.0, 2.5, 3.0],
+        index=2, format_func=lambda x: f"1 : {x:g}", key="manual_risk_reward"
+    )
+
+if trade_direction == "BUY":
+    calculated_sl = entry_price - stop_distance
+    calculated_tp = entry_price + (stop_distance * risk_reward)
+else:
+    calculated_sl = entry_price + stop_distance
+    calculated_tp = entry_price - (stop_distance * risk_reward)
+
+if calculated_sl <= 0 or calculated_tp <= 0:
+    st.error("These inputs produce a price level at or below zero. Increase the entry price or reduce the distances.")
+else:
+    st.caption("Calculated levels")
+    level_a, level_b, level_c, level_d = st.columns(4)
+    level_a.metric("Entry", f"${entry_price:,.2f}")
+    level_b.metric("Stop-loss", f"${calculated_sl:,.2f}")
+    level_c.metric("Take-profit", f"${calculated_tp:,.2f}")
+    level_d.metric("Risk / reward", f"1 : {risk_reward:g}")
+    st.success(
+        f"{trade_direction} setup calculated: risk distance "
+        f"${stop_distance:,.2f} · target distance ${stop_distance * risk_reward:,.2f}."
+    )
+
 st.info(
-    "Automatic entry, stop-loss, take-profit, and risk/reward are unavailable until "
-    "GoldTrader AI receives genuine CXM MT5 demo candle data for XAUUSDs. "
-    "The displayed spot price is a reference only, not an executable entry. "
-    "No broker connection or order execution is active."
+    "Test mode only: changing the entry price, stop distance, or risk/reward recalculates the levels. "
+    "This calculator does not check support/resistance, volatility, spread, slippage, or whether the trade "
+    "would reach TP or SL first. Compare the result with your CXM MT5 demo chart. No order is sent."
 )
 
 with st.expander("Latest analysis samples"):
