@@ -30,8 +30,8 @@ def analyze_ohlc(
     data = data.dropna(subset=["time", "open", "high", "low", "close"])
     data = data.sort_values("time").drop_duplicates("time").reset_index(drop=True)
 
-    if len(data) < max(60, atr_period + swing_left + swing_right + 5):
-        return {"signal": "WAIT", "reason": "Upload at least 60 completed candles for this analysis."}
+    if len(data) < max(200, atr_period + swing_left + swing_right + 5):
+        return {"signal": "WAIT", "reason": "Upload at least 200 completed candles so EMA200 has enough history."}
     if ((data["high"] < data[["open", "close", "low"]].max(axis=1)) |
         (data["low"] > data[["open", "close", "high"]].min(axis=1))).any():
         return {"signal": "WAIT", "reason": "OHLC values are inconsistent. Check the uploaded candle data."}
@@ -50,6 +50,7 @@ def analyze_ohlc(
     data["atr"] = true_range.rolling(atr_period).mean()
     data["ema20"] = data["close"].ewm(span=20, adjust=False).mean()
     data["ema50"] = data["close"].ewm(span=50, adjust=False).mean()
+    data["ema200"] = data["close"].ewm(span=200, adjust=False).mean()
 
     # A pivot is only usable after swing_right candles have closed.
     pivot_highs: list[tuple[int, float]] = []
@@ -75,16 +76,18 @@ def analyze_ohlc(
     entry = float(last["close"])
     ema_bull = float(last["ema20"]) > float(last["ema50"])
     ema_bear = float(last["ema20"]) < float(last["ema50"])
+    above_ema200 = entry > float(last["ema200"])
+    below_ema200 = entry < float(last["ema200"])
 
-    if ema_bull and entry > resistance:
+    if ema_bull and above_ema200 and entry > resistance:
         direction = "BUY"
         stop = support - atr_buffer * atr
         if not stop < entry:
             return {"signal": "WAIT", "reason": "No valid swing-low stop can be placed below the breakout entry."}
         risk = entry - stop
         target = entry + reward_risk * risk
-        explanation = "Closed candle broke above the latest confirmed swing high while EMA20 is above EMA50."
-    elif ema_bear and entry < support:
+        explanation = "Closed candle broke above the latest confirmed swing high; EMA20 > EMA50 and price is above EMA200."
+    elif ema_bear and below_ema200 and entry < support:
         direction = "SELL"
         stop = resistance + atr_buffer * atr
         if not stop > entry:
@@ -93,12 +96,13 @@ def analyze_ohlc(
         target = entry - reward_risk * risk
         if target <= 0:
             return {"signal": "WAIT", "reason": "Calculated target is invalid; no setup shown."}
-        explanation = "Closed candle broke below the latest confirmed swing low while EMA20 is below EMA50."
+        explanation = "Closed candle broke below the latest confirmed swing low; EMA20 < EMA50 and price is below EMA200."
     else:
         return {
             "signal": "WAIT",
-            "reason": "No confirmed breakout in the direction of the EMA trend. Waiting is intentional.",
+            "reason": "No confirmed breakout with EMA20/EMA50 alignment and EMA200 trend confirmation. Waiting is intentional.",
             "atr": atr,
+            "ema200": float(last["ema200"]),
             "support": support,
             "resistance": resistance,
         }
@@ -111,6 +115,7 @@ def analyze_ohlc(
         "take_profit": float(target),
         "risk_reward": float(reward_risk),
         "atr": atr,
+        "ema200": float(last["ema200"]),
         "support": support,
         "resistance": resistance,
         "candle_time": str(last["time"]),
