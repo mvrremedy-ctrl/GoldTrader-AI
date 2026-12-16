@@ -156,32 +156,37 @@ left, right = st.columns(2)
 left.metric("EMA 20", f"${float(latest['ema20']):,.2f}")
 right.metric("EMA 50", f"${float(latest['ema50']):,.2f}")
 
-st.subheader("Manual risk / reward calculator")
-st.caption("Enter your own hypothetical levels. This calculator does not generate trade entries or send orders.")
-direction = st.radio("Hypothetical direction", ["BUY", "SELL"], horizontal=True)
-entry = st.number_input("Entry price (USD)", min_value=0.0, value=0.0, step=0.10, format="%.2f")
-stop = st.number_input("Stop-loss price (USD)", min_value=0.0, value=0.0, step=0.10, format="%.2f")
-target = st.number_input("Take-profit price (USD)", min_value=0.0, value=0.0, step=0.10, format="%.2f")
+st.subheader("Automatic Trade Analysis")
+st.caption(
+    "This panel automatically explains the current research bias. "
+    "It does not generate executable trade levels from the XAUS reference feed."
+)
 
-if entry > 0 and stop > 0 and target > 0:
-    if direction == "BUY":
-        risk_distance = entry - stop
-        reward_distance = target - entry
-    else:
-        risk_distance = stop - entry
-        reward_distance = entry - target
+bias_col, price_col, mt5_col = st.columns(3)
+bias_col.metric("Market bias", signal)
+price_col.metric("Reference price", f"${float(price):,.2f}")
+mt5_col.metric("MT5 demo connection", "Not connected")
 
-    if risk_distance <= 0 or reward_distance <= 0:
-        st.error("Invalid levels: for BUY, stop must be below entry and target above entry. For SELL, stop must be above entry and target below entry.")
-    else:
-        rr = reward_distance / risk_distance
-        x, y, z = st.columns(3)
-        x.metric("Risk distance", f"${risk_distance:.2f}")
-        y.metric("Reward distance", f"${reward_distance:.2f}")
-        z.metric("Reward / risk", f"1 : {rr:.2f}")
-        st.caption("Distances are in USD per troy ounce. Actual account profit/loss depends on your broker's contract size, lot size, spread, commission, and execution.")
-else:
-    st.info("Enter all three prices to calculate the hypothetical reward-to-risk ratio.")
+st.write("**Why this result?**")
+st.write(reason)
+st.write(
+    f"EMA 20: ${float(latest['ema20']):,.2f} · "
+    f"EMA 50: ${float(latest['ema50']):,.2f} · "
+    f"RSI 14: {float(latest['rsi14']):.1f}"
+)
+
+st.markdown("**Trade levels**")
+level_a, level_b, level_c, level_d = st.columns(4)
+level_a.metric("Entry", "Pending")
+level_b.metric("Stop-loss", "Pending")
+level_c.metric("Take-profit", "Pending")
+level_d.metric("Risk / reward", "Pending")
+st.info(
+    "Automatic entry, stop-loss, take-profit, and risk/reward are unavailable until "
+    "GoldTrader AI receives genuine CXM MT5 demo candle data for XAUUSDs. "
+    "The displayed spot price is a reference only, not an executable entry. "
+    "No broker connection or order execution is active."
+)
 
 with st.expander("Latest analysis samples"):
     st.dataframe(
