@@ -1,0 +1,3 @@
+[functions.market-data]
+# Public read-only market-data endpoint. The provider API key stays in Supabase secrets.
+verify_jwt = false
