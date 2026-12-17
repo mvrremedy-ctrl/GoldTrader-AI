@@ -113,8 +113,9 @@ navigator.serviceWorker?.ready.then(reg=>reg.showNotification("GoldTrader AI · 
 async function load(){
 $("connection").textContent="Updating";$("chart-empty").style.display="grid";
 try{
-const feedFresh=await refreshCandleFeed(),analysis=analyzeM5Feed(),rows=analysis.rows;saveSignalHistory(analysis);
+const feedFresh=await refreshCandleFeed(),analysis=analyzeM5Feed(),rows=analysis.rows;
 if(!feedFresh||rows.length<60){const why=!feedFresh?"MarketAPI M5 feed is stale or unavailable.":"Not enough completed M5 candles."; $("signal").textContent="WAIT";$("signal-reason").textContent=why;$("rsi").textContent="—";$("ema20").textContent="—";$("ema50").textContent="—";$("diag-integrity").textContent=feedFresh?"Insufficient history":"Stale / unavailable";$("diag-readiness").textContent="WAIT";$("diag-summary").textContent=why+" No trade levels generated.";syncSignalPage("WAIT",why);$("connection").textContent="WAIT";$("chart-empty").textContent=why;return}
+saveSignalHistory(analysis);
 const last=rows[rows.length-1],q=candleFeed.quote,quotePrice=q&&Number.isFinite(Number(q.bid))?Number(q.bid):Number(last.close);
 price=quotePrice;$("price").textContent="$"+fmt(price);$("ticker-price").textContent="$"+fmt(price);$("ticker-state").textContent="MarketAPI · "+(q?.status||"CANDLE CLOSE");$("price-time").textContent="MarketAPI "+(q?.time||last.time)+" · "+(q?.status||"M5 candle close")+" · not CXM execution";
 $("signal").textContent=analysis.signal;$("signal").style.color=analysis.signal==="BUY"?"#55d6a2":analysis.signal==="SELL"?"#ff7884":"#e9c35b";$("signal-reason").textContent=analysis.reason;
