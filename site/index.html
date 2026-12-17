@@ -84,6 +84,15 @@
 </div>
 <div class="settings-group"><h3>Market view</h3><label for="setting-interval">Default chart interval</label><select id="setting-interval"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
 </div>
+<div class="settings-group"><h3>Notifications</h3>
+<p class="muted">Choose which research alerts you want. Browser permission is required to display notifications.</p>
+<div class="bias-row"><label for="notify-buy">BUY setup alerts</label><input id="notify-buy" type="checkbox" checked></div>
+<div class="bias-row"><label for="notify-sell">SELL setup alerts</label><input id="notify-sell" type="checkbox" checked></div>
+<div class="bias-row"><label for="notify-wait">Data and WAIT warnings</label><input id="notify-wait" type="checkbox" checked></div>
+<div class="bias-row"><label for="notify-price">Price alerts</label><input id="notify-price" type="checkbox"></div>
+<div class="settings-actions"><button class="btn btn-primary" id="notification-enable" type="button">Enable notifications</button><button class="btn btn-secondary" id="notification-test" type="button">Send test</button></div>
+<p id="notification-status" class="auth-message" role="status">Signal alerts will activate when the signal engine is connected.</p>
+</div>
 <div class="settings-actions"><button class="btn btn-primary" id="settings-save" type="button">Save settings</button><button class="btn btn-secondary" id="settings-reset" type="button">Reset</button></div>
 <p id="settings-message" class="auth-message" role="status">Settings are saved only on this device.</p>
 </section></div>
