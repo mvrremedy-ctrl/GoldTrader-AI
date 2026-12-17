@@ -1,4 +1,4 @@
-const CACHE="goldtrader-shell-v3";
+const CACHE="goldtrader-shell-v4";
 const BASE="/GoldTrader-AI/";
 const FILES=[BASE,BASE+"index.html",BASE+"styles.css",BASE+"app.js",BASE+"manifest.json",BASE+"assets/goldtrader-mark.svg"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
