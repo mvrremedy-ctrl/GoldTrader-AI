@@ -46,23 +46,61 @@ async function refreshCandleFeed(){try{const r=await fetch(SUPABASE_MARKET_DATA_
 function atr(candles,p=14){const tr=[];for(let i=1;i<candles.length;i++){const c=candles[i],prev=candles[i-1];tr.push(Math.max(c.high-c.low,Math.abs(c.high-prev.close),Math.abs(c.low-prev.close)))}if(tr.length<p)return null;let v=tr.slice(0,p).reduce((a,b)=>a+b,0)/p;for(let i=p;i<tr.length;i++)v=(v*(p-1)+tr[i])/p;return v}
 function analyzeM5Feed(){
 const rows=(candleFeed?.candles||[]).filter(c=>c.complete===true&&[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v)))).slice(-250);
-if(rows.length<60)return {signal:"WAIT",reason:"Need at least 60 valid completed M5 candles.",rows};
-const last=rows[rows.length-1],closes=rows.map(c=>Number(c.close)),e20=ema(closes,20),e50=ema(closes,50),rs=rsi(closes),vol=atr(rows,14),n=rows.length,prior=rows.slice(-11,-1),priorHigh=Math.max(...prior.map(c=>Number(c.high))),priorLow=Math.min(...prior.map(c=>Number(c.low))),candle=rows[n-1],prev=rows[n-2],trendUp=e20[n-1]>e50[n-1]&&closes[n-1]>e20[n-1],trendDown=e20[n-1]<e50[n-1]&&closes[n-1]<e20[n-1],bull=closes[n-1]>Number(candle.open),bear=closes[n-1]<Number(candle.open),breakUp=closes[n-1]>priorHigh,breakDown=closes[n-1]<priorLow,mom=rs[n-1];
-let signal="WAIT",reason="No complete trend, momentum and 10-candle breakout confirmation.";
-if(trendUp&&bull&&breakUp&&mom>=52&&mom<=70)signal="BUY";
-else if(trendDown&&bear&&breakDown&&mom<=48&&mom>=30)signal="SELL";
-let entry=closes[n-1],sl=null,tp1=null,tp2=null,rr=null;
-if(signal!=="WAIT"&&vol&&vol>0){
-const structural=signal==="BUY"?Math.min(...rows.slice(-6,-1).map(c=>Number(c.low))):Math.max(...rows.slice(-6,-1).map(c=>Number(c.high)));
-const distance=Math.max(vol*1.5,Math.abs(entry-structural)+vol*.15);
-sl=signal==="BUY"?entry-distance:entry+distance;
-tp1=signal==="BUY"?entry+distance:entry-distance;
-tp2=signal==="BUY"?entry+distance*2:entry-distance*2;
-rr=Math.abs(tp2-entry)/Math.abs(entry-sl);
-if(!Number.isFinite(rr)||rr<2){signal="WAIT";reason="Risk/reward validation failed; no setup issued.";sl=tp1=tp2=rr=null}
-}else if(signal!=="WAIT"){signal="WAIT";reason="ATR is unavailable; no stop or target can be calculated."}
-if(signal!=="WAIT")reason="M5 trend, momentum and completed-candle breakout agree. Verify quote, spread and levels in CXM MT5 before any manual trade.";
-return {signal,reason,rows,entry,sl,tp1,tp2,rr,ema20:e20[n-1],ema50:e50[n-1],rsi:mom,atr:vol,priorHigh,priorLow,trend:trendUp?"Bullish":trendDown?"Bearish":"Mixed",structure:breakUp?"Upside breakout":breakDown?"Downside breakout":"No breakout",momentum:(mom>=52&&mom<=70)?"Bullish confirmation":(mom<=48&&mom>=30)?"Bearish confirmation":"Neutral / outside range"};
+if(rows.length<60)return {signal:"WAIT",reason:"Need at least 60 valid completed M5 candles.",rows,strategy:"Data check",setups:[]};
+const closes=rows.map(c=>Number(c.close)),highs=rows.map(c=>Number(c.high)),lows=rows.map(c=>Number(c.low)),opens=rows.map(c=>Number(c.open));
+const e20=ema(closes,20),e50=ema(closes,50),rs=rsi(closes),vol=atr(rows,14),n=rows.length,i=n-1,last=rows[i],prev=rows[i-1],mom=rs[i];
+const trendUp=e20[i]>e50[i]&&closes[i]>e20[i],trendDown=e20[i]<e50[i]&&closes[i]<e20[i];
+const priorHigh=Math.max(...highs.slice(-11,-1)),priorLow=Math.min(...lows.slice(-11,-1));
+const recentHigh=Math.max(...highs.slice(-21,-1)),recentLow=Math.min(...lows.slice(-21,-1));
+const bull=closes[i]>opens[i],bear=closes[i]<opens[i];
+const avg=closes.slice(-20).reduce((a,b)=>a+b,0)/20,sd=Math.sqrt(closes.slice(-20).reduce((a,b)=>a+(b-avg)**2,0)/20),upper=avg+2*sd,lower=avg-2*sd;
+const macdFast=ema(closes,12),macdSlow=ema(closes,26),macdLine=macdFast.map((v,j)=>v-macdSlow[j]),macdSignal=ema(macdLine,9);
+const setups=[];
+const add=(name,side,score,why)=>{if(side&&score>=2)setups.push({name,side,score,why})};
+// Strategy 1: trend pullback/reclaim
+add("EMA trend pullback",trendUp&&bull&&lows[i]<=e20[i]&&closes[i]>e20[i]?"BUY":trendDown&&bear&&highs[i]>=e20[i]&&closes[i]<e20[i]?"SELL":null,3,"M5 trend with EMA20 pullback and candle reclaim");
+// Strategy 2: range breakout
+add("Range breakout",closes[i]>priorHigh&&bull?"BUY":closes[i]<priorLow&&bear?"SELL":null,3,"Completed M5 candle closed beyond the previous 10-candle range");
+// Strategy 3: support/resistance rejection
+add("Support/resistance rejection",lows[i]<recentLow&&closes[i]>recentLow&&bull?"BUY":highs[i]>recentHigh&&closes[i]<recentHigh&&bear?"SELL":null,2,"Price rejected a recent 20-candle extreme");
+// Strategy 4: RSI momentum continuation
+add("RSI momentum",trendUp&&mom>=50&&mom<=68&&mom>rs[i-1]?"BUY":trendDown&&mom<=50&&mom>=32&&mom<rs[i-1]?"SELL":null,2,"Trend-aligned RSI momentum is strengthening");
+// Strategy 5: MACD momentum
+add("MACD confirmation",trendUp&&macdLine[i]>macdSignal[i]&&macdLine[i-1]<=macdSignal[i-1]?"BUY":trendDown&&macdLine[i]<macdSignal[i]&&macdLine[i-1]>=macdSignal[i-1]?"SELL":null,2,"MACD crossover agrees with the M5 EMA trend");
+// Strategy 6: Bollinger reversal at outer band
+add("Bollinger reversal",lows[i]<=lower&&closes[i]>lower&&bull&&mom<45?"BUY":highs[i]>=upper&&closes[i]<upper&&bear&&mom>55?"SELL":null,2,"Outer Bollinger Band rejection with RSI exhaustion");
+const buys=setups.filter(x=>x.side==="BUY"),sells=setups.filter(x=>x.side==="SELL");
+const bestBuy=buys.sort((a,b)=>b.score-a.score)[0],bestSell=sells.sort((a,b)=>b.score-a.score)[0];
+let side=bestBuy&&(!bestSell||bestBuy.score>=bestSell.score+1)?"BUY":bestSell&&(!bestBuy||bestSell.score>=bestBuy.score+1)?"SELL":null;
+const agreement=side==="BUY"?buys.length:side==="SELL"?sells.length:0;
+let signal="WAIT",reason="No strategy has enough agreement yet.",strategy="No setup";
+if(side&&agreement>=2){signal=side;strategy=(side==="BUY"?buys:sells).slice(0,3).map(x=>x.name).join(" + ");reason=agreement+" strategies agree: "+strategy+". M5-only confirmation; M1 entry data is not connected."}
+else if(side&&agreement===1){signal="POTENTIAL "+side;strategy=(side==="BUY"?buys:sells)[0].name;reason="Early setup from "+strategy+". Waiting for a second independent strategy to confirm."}
+else if(buys.length&&sells.length){reason="Mixed conditions: BUY and SELL strategies conflict. Wait for alignment."}
+let entry=closes[i],sl=null,tp1=null,tp2=null,rr=null;
+if((signal==="BUY"||signal==="SELL")&&vol>0){
+const distance=Math.max(vol*1.35,Math.abs(entry-(signal==="BUY"?Math.min(...lows.slice(-6,-1)):Math.max(...highs.slice(-6,-1))))+vol*.1);
+sl=signal==="BUY"?entry-distance:entry+distance;tp1=signal==="BUY"?entry+distance:entry-distance;tp2=signal==="BUY"?entry+distance*2:entry-distance*2;rr=Math.abs(tp2-entry)/Math.abs(entry-sl);
+if(!Number.isFinite(rr)||rr<1.8){signal="WAIT";reason="Risk/reward check failed; no confirmed setup.";sl=tp1=tp2=rr=null}
+}else if(signal==="BUY"||signal==="SELL"){signal="WAIT";reason="ATR unavailable; cannot calculate protective levels."}
+return {signal,reason,rows,entry,sl,tp1,tp2,rr,ema20:e20[i],ema50:e50[i],rsi:mom,atr:vol,priorHigh,priorLow,trend:trendUp?"Bullish":trendDown?"Bearish":"Mixed",structure:closes[i]>priorHigh?"Upside breakout":closes[i]<priorLow?"Downside breakout":"No breakout",momentum:mom>=52?"Bullish":mom<=48?"Bearish":"Neutral",strategy,setups};
+}
+function saveSignalHistory(result){
+try{
+const key="goldtrader-signal-history",history=JSON.parse(localStorage.getItem(key)||"[]"),stamp=result.rows?.at(-1)?.time||"";
+if(!stamp)return;
+const id="XAUUSD|M5|"+stamp+"|"+result.signal;
+if(history.some(x=>x.id===id))return;
+history.unshift({id,time:new Date().toISOString(),candleTime:stamp,timeframe:"M5",signal:result.signal,strategy:result.strategy||"—",reason:result.reason,entry:result.entry??null,sl:result.sl??null,tp1:result.tp1??null,tp2:result.tp2??null,rr:result.rr??null});
+localStorage.setItem(key,JSON.stringify(history.slice(0,200)));
+renderSignalHistory();
+}catch(_){}
+}
+function renderSignalHistory(){
+const el=$("signal-history");if(!el)return;
+try{const items=JSON.parse(localStorage.getItem("goldtrader-signal-history")||"[]");
+el.innerHTML=items.length?items.slice(0,30).map(x=>'<div class="bias-row"><span>'+new Date(x.candleTime).toLocaleString()+' · '+x.timeframe+' · '+x.strategy+'</span><b>'+x.signal+'</b></div><p class="footnote">'+x.reason+'</p>').join(""):'<p class="muted">No evaluations recorded yet. History starts when valid completed candles arrive.</p>';
+}catch(_){el.textContent="History is unavailable on this device."}
 }
 function notifySignal(result){
 if(!("Notification"in window)||Notification.permission!=="granted")return;
@@ -75,13 +113,13 @@ navigator.serviceWorker?.ready.then(reg=>reg.showNotification("GoldTrader AI · 
 async function load(){
 $("connection").textContent="Updating";$("chart-empty").style.display="grid";
 try{
-const feedFresh=await refreshCandleFeed(),analysis=analyzeM5Feed(),rows=analysis.rows;
+const feedFresh=await refreshCandleFeed(),analysis=analyzeM5Feed(),rows=analysis.rows;saveSignalHistory(analysis);
 if(!feedFresh||rows.length<60){const why=!feedFresh?"MarketAPI M5 feed is stale or unavailable.":"Not enough completed M5 candles."; $("signal").textContent="WAIT";$("signal-reason").textContent=why;$("rsi").textContent="—";$("ema20").textContent="—";$("ema50").textContent="—";$("diag-integrity").textContent=feedFresh?"Insufficient history":"Stale / unavailable";$("diag-readiness").textContent="WAIT";$("diag-summary").textContent=why+" No trade levels generated.";syncSignalPage("WAIT",why);$("connection").textContent="WAIT";$("chart-empty").textContent=why;return}
 const last=rows[rows.length-1],q=candleFeed.quote,quotePrice=q&&Number.isFinite(Number(q.bid))?Number(q.bid):Number(last.close);
 price=quotePrice;$("price").textContent="$"+fmt(price);$("ticker-price").textContent="$"+fmt(price);$("ticker-state").textContent="MarketAPI · "+(q?.status||"CANDLE CLOSE");$("price-time").textContent="MarketAPI "+(q?.time||last.time)+" · "+(q?.status||"M5 candle close")+" · not CXM execution";
 $("signal").textContent=analysis.signal;$("signal").style.color=analysis.signal==="BUY"?"#55d6a2":analysis.signal==="SELL"?"#ff7884":"#e9c35b";$("signal-reason").textContent=analysis.reason;
 $("rsi").textContent=analysis.rsi.toFixed(1);$("ema20").textContent="$"+fmt(analysis.ema20);$("ema50").textContent="$"+fmt(analysis.ema50);
-$("diag-integrity").textContent=rows.length+" valid completed candles";$("diag-trend").textContent=analysis.trend;$("diag-structure").textContent=analysis.structure;$("diag-rsi").textContent=analysis.rsi.toFixed(1);$("diag-atr").textContent=analysis.atr?"$"+fmt(analysis.atr):"Unavailable";$("diag-momentum").textContent=analysis.momentum;$("diag-readiness").textContent=analysis.signal==="WAIT"?"WAIT":"Confirmed "+analysis.signal;$("diag-summary").textContent=analysis.reason;
+$("diag-integrity").textContent=rows.length+" valid completed candles";$("diag-trend").textContent=analysis.trend;$("diag-structure").textContent=analysis.structure;$("diag-rsi").textContent=analysis.rsi.toFixed(1);$("diag-atr").textContent=analysis.atr?"$"+fmt(analysis.atr):"Unavailable";$("diag-momentum").textContent=analysis.momentum;$("diag-readiness").textContent=analysis.signal==="WAIT"?"WAIT":analysis.signal.startsWith("POTENTIAL")?analysis.signal:"Confirmed "+analysis.signal;$("diag-summary").textContent=analysis.reason;
 syncSignalPage(analysis.signal,analysis.reason);$("signal-entry").textContent=analysis.entry?"$"+fmt(analysis.entry):"—";$("signal-sl").textContent=analysis.sl?"$"+fmt(analysis.sl):"—";$("signal-tp1").textContent=analysis.tp1?"$"+fmt(analysis.tp1):"—";$("signal-tp2").textContent=analysis.tp2?"$"+fmt(analysis.tp2):"—";$("signal-rr").textContent=analysis.rr?"1:"+analysis.rr.toFixed(2):"—";$("signal-invalidation").textContent=analysis.sl?"M5 close beyond stop-loss":"No active setup";$("signal-source").textContent="MarketAPI M5 · CXM match not verified";
 $("analysis-explain").textContent=analysis.reason+" Indicators use completed MarketAPI M5 OHLC candles. Verify spread and execution price in CXM MT5.";
 $("feature-status").textContent="DATA STATUS: "+(q?.status==="LIVE"?"LIVE QUOTE + ":"")+"COMPLETED MARKETAPI M5 CANDLES · CXM MATCH NOT VERIFIED";
