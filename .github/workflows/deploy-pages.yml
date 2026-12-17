@@ -1,4 +1,4 @@
-name: Deploy GoldTrader AI web app
+name: Deploy GoldTrader AI and refresh market data
 on:
   push:
     branches: [main]
@@ -6,22 +6,103 @@ on:
       - "site/**"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+
 permissions:
   contents: read
   pages: write
   id-token: write
+
 concurrency:
   group: goldtrader-pages-deploy
   cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Prepare market data folder
+        run: mkdir -p site/data
+
+      - name: Fetch XAUUSD M5 candles from MarketAPI
+        env:
+          MARKETAPI_API_KEY: ${{ secrets.MARKETAPI_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${MARKETAPI_API_KEY:-}" ]; then
+            printf '{"status":"not_configured","provider":"MarketAPI","symbol":"XAUUSD","timeframe":"M5","message":"Add the MARKETAPI_API_KEY repository secret to enable the feed.","candles":[]}' > site/data/xauusd-m5.json
+            echo "MarketAPI key is not configured; publishing a safe WAIT state."
+            exit 0
+          fi
+
+          FROM="$(date -u -d '12 hours ago' +'%Y-%m-%dT%H:%M:%SZ')"
+          TO="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          RESPONSE="$(mktemp)"
+          trap 'rm -f "$RESPONSE"' EXIT
+
+          HTTP_CODE="$(curl --silent --show-error --output "$RESPONSE" --write-out '%{http_code}' \
+            --get 'https://api.marketapi.app/v1/bars' \
+            --header "Authorization: Bearer $MARKETAPI_API_KEY" \
+            --data-urlencode 'symbol=XAUUSD' \
+            --data-urlencode 'timeframe=M5' \
+            --data-urlencode "from=$FROM" \
+            --data-urlencode "to=$TO" \
+            --data-urlencode 'limit=500')"
+
+          if [ "$HTTP_CODE" != "200" ]; then
+            printf '{"status":"provider_error","provider":"MarketAPI","symbol":"XAUUSD","timeframe":"M5","http_status":%s,"fetched_at":"%s","candles":[]}' "$HTTP_CODE" "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" > site/data/xauusd-m5.json
+            echo "MarketAPI returned HTTP $HTTP_CODE. The app will remain in WAIT."
+            exit 0
+          fi
+
+          python - "$RESPONSE" <<'PY'
+          import json, sys
+          from datetime import datetime, timezone
+          source = json.load(open(sys.argv[1], encoding="utf-8"))
+          rows = source.get("data") if isinstance(source, dict) else None
+          if not isinstance(rows, list):
+              raise SystemExit("MarketAPI response did not contain a data array")
+          clean = []
+          for row in rows:
+              if not isinstance(row, dict):
+                  continue
+              candle = {
+                  "time": row.get("time") or row.get("timestamp"),
+                  "open": row.get("open"),
+                  "high": row.get("high"),
+                  "low": row.get("low"),
+                  "close": row.get("close"),
+                  "complete": row.get("complete") is True,
+                  "spread": row.get("spread"),
+                  "tick_volume": row.get("tick_volume")
+              }
+              if all(candle[k] is not None for k in ("time", "open", "high", "low", "close")):
+                  clean.append(candle)
+          clean.sort(key=lambda x: str(x["time"]))
+          result = {
+              "status": "ok" if clean else "empty",
+              "provider": "MarketAPI",
+              "symbol": "XAUUSD",
+              "timeframe": "M5",
+              "price_basis": source.get("price_basis", "unknown"),
+              "fetched_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+              "candle_count": len(clean),
+              "candles": clean
+          }
+          with open("site/data/xauusd-m5.json", "w", encoding="utf-8") as f:
+              json.dump(result, f, separators=(",", ":"))
+          print(f"Prepared {len(clean)} XAUUSD M5 candles.")
+          PY
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
   deploy:
     environment:
       name: github-pages
