@@ -89,7 +89,7 @@
 <div class="settings-group"><h3>Market view</h3><label for="setting-interval">Default chart interval</label><select id="setting-interval"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
 </div>
 <div class="settings-group"><h3>Notifications</h3>
-<p class="muted">Choose early POTENTIAL and confirmed BUY/SELL alerts, plus WAIT warnings. Potential alerts are not confirmed entry signals. Browser permission is required; background push setup is still in progress.</p>
+<p class="muted">Choose early POTENTIAL and confirmed BUY/SELL alerts, plus WAIT warnings. Potential alerts are not confirmed entry signals. Enable notifications to register this device for background push.</p>
 <div class="bias-row"><label for="notify-potential-buy">POTENTIAL BUY early warnings</label><input id="notify-potential-buy" type="checkbox" checked></div>
 <div class="bias-row"><label for="notify-potential-sell">POTENTIAL SELL early warnings</label><input id="notify-potential-sell" type="checkbox" checked></div>
 <div class="bias-row"><label for="notify-buy">Confirmed BUY setup alerts</label><input id="notify-buy" type="checkbox" checked></div>
@@ -97,7 +97,7 @@
 <div class="bias-row"><label for="notify-wait">Data and WAIT warnings</label><input id="notify-wait" type="checkbox" checked></div>
 <div class="bias-row"><label for="notify-price">Price alerts (not available yet)</label><input id="notify-price" type="checkbox" disabled></div>
 <div class="settings-actions"><button class="btn btn-primary" id="notification-enable" type="button">Enable notifications</button><button class="btn btn-secondary" id="notification-test" type="button">Send test</button></div>
-<p id="notification-status" class="auth-message" role="status">Foreground BUY/SELL/WAIT browser notifications only. Background push and price-threshold alerts are not configured yet.</p>
+<p id="notification-status" class="auth-message" role="status">Background push device registration is being prepared. Server-side signal delivery is not active yet.</p>
 </div>
 <div class="settings-actions"><button class="btn btn-primary" id="settings-save" type="button">Save settings</button><button class="btn btn-secondary" id="settings-reset" type="button">Reset</button></div>
 <p id="settings-message" class="auth-message" role="status">Settings are saved only on this device.</p>
