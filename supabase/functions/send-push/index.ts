@@ -50,7 +50,8 @@ function vapidJwk(publicValue: string, privateValue: string) {
 Deno.serve(async (request: Request) => {
   const headers = corsHeaders();
   if (request.method === "OPTIONS") return new Response("ok", { headers });
-  if (request.headers.get("origin") !== allowedOrigin) {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== allowedOrigin) {
     return Response.json({ status: "forbidden" }, { status: 403, headers });
   }
   if (request.method !== "POST") {
