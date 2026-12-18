@@ -5,3 +5,7 @@ verify_jwt = false
 [functions.send-push]
 # Publicly reachable endpoint protected by the PUSH_SENDER_SECRET bearer token.
 verify_jwt = false
+
+[functions.check-signals]
+# Publicly reachable endpoint protected by the CRON_SECRET bearer token.
+verify_jwt = false
