@@ -1,7 +1,6 @@
 import * as webpush from "jsr:@negrel/webpush@0.5.0";
 
 const allowedOrigin = "https://mvrremedy-ctrl.github.io";
-const encoder = new TextEncoder();
 
 function corsHeaders() {
   return {
@@ -50,14 +49,12 @@ function vapidJwk(publicValue: string, privateValue: string) {
 Deno.serve(async (request: Request) => {
   const headers = corsHeaders();
   if (request.method === "OPTIONS") return new Response("ok", { headers });
-  const origin = request.headers.get("origin");
-  if (origin && origin !== allowedOrigin) {
-    return Response.json({ status: "forbidden" }, { status: 403, headers });
-  }
   if (request.method !== "POST") {
     return Response.json({ status: "method_not_allowed" }, { status: 405, headers });
   }
 
+  // Authentication is enforced by the private sender token, not by Origin.
+  // Supabase Dashboard's Test tool uses its own Origin and must be allowed.
   const senderSecret = Deno.env.get("PUSH_SENDER_SECRET");
   const auth = request.headers.get("authorization") || "";
   if (!senderSecret || auth !== "Bearer " + senderSecret) {
