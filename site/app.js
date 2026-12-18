@@ -34,7 +34,36 @@ function saveNotificationPrefs(){const prefs={buy:$("notify-buy")?.checked!==fal
 const PUSH_PUBLIC_KEY="BDCZ_YrD0tnO2lRRpiwAQbsloz6YpeM-XUffrR2XCJJVFmAM_Ilne2AijnCuDEyDX3ACkkw2VDrra3S1zYzdX3U";
 const PUSH_REGISTER_URL="https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/register-push";
 function vapidKeyBytes(value){const padding="=".repeat((4-value.length%4)%4);const base64=(value+padding).replace(/-/g,"+").replace(/_/g,"/");const raw=atob(base64);return Uint8Array.from(raw,c=>c.charCodeAt(0))}
-async function enableBackgroundPush(){if(!("serviceWorker"in navigator)||!("PushManager"in window))throw new Error("This browser does not support background push. Try Chrome and install GoldTrader AI to your home screen.");const permission=await Notification.requestPermission();if(permission!=="granted")throw new Error("Notification permission was not granted.");const registration=await navigator.serviceWorker.ready;let subscription=await registration.pushManager.getSubscription();if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vapidKeyBytes(PUSH_PUBLIC_KEY)});const response=await fetch(PUSH_REGISTER_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({subscription:subscription.toJSON(),user_agent:navigator.userAgent})});const data=await response.json().catch(()=>({}));if(!response.ok||data.status!=="ok")throw new Error(data.message||"Could not register this device with NEXORA.");return subscription}
+async function enableBackgroundPush(){
+let stage="browser capability check";
+try{
+if(!("serviceWorker"in navigator)||!("PushManager"in window))throw new Error("This browser does not support the Push API. Try Chrome.");
+if(!("Notification"in window))throw new Error("Notifications are not supported by this browser.");
+stage="notification permission";
+const permission=await Notification.requestPermission();
+if(permission!=="granted")throw new Error("Notification permission was not granted.");
+stage="service worker registration";
+const registration=await navigator.serviceWorker.register("./sw.js");
+await navigator.serviceWorker.ready;
+if(!registration.active)throw new Error("The service worker is not active yet. Close and reopen GoldTrader AI, then retry.");
+stage="existing push subscription";
+let subscription=await registration.pushManager.getSubscription();
+if(!subscription){
+stage="Google/Chrome push subscription";
+const key=vapidKeyBytes(PUSH_PUBLIC_KEY);
+if(key.length!==65)throw new Error("The public VAPID key has an invalid length ("+key.length+" bytes).");
+subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+}
+stage="NEXORA subscription registration";
+const response=await fetch(PUSH_REGISTER_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({subscription:subscription.toJSON(),user_agent:navigator.userAgent})});
+const data=await response.json().catch(()=>({}));
+if(!response.ok||data.status!=="ok")throw new Error("NEXORA returned HTTP "+response.status+": "+(data.message||data.status||"unknown response"));
+return subscription;
+}catch(error){
+const detail=(error&&error.name?error.name+": ":"")+(error&&error.message?error.message:String(error));
+throw new Error("Push setup failed during "+stage+". "+detail);
+}
+}
 function setupNotifications(){const prefs=notificationPrefs();["buy","sell","potential-buy","potential-sell","wait","price"].forEach(k=>{const el=$("notify-"+k),prefKey=k==="potential-buy"?"potentialBuy":k==="potential-sell"?"potentialSell":k;if(el)el.checked=prefs[prefKey]!==undefined?Boolean(prefs[prefKey]):k!=="price";el?.addEventListener("change",saveNotificationPrefs)});const status=$("notification-status");if(status&&!("Notification"in window))status.textContent="This browser does not support notifications.";else if(status)status.textContent="Permission: "+Notification.permission+". Background push needs the NEXORA registration function deployed."; $("notification-enable")?.addEventListener("click",async()=>{if(!("Notification"in window)){status.textContent="Notifications are not supported by this browser.";return}status.textContent="Requesting permission and registering this device…";try{await enableBackgroundPush();status.textContent="This device is subscribed for background push. Server-side signal sending is the next step."}catch(error){status.textContent=error.message||"Could not enable background push."}});$("notification-test")?.addEventListener("click",async()=>{if(!("Notification"in window)){status.textContent="This browser does not support notifications.";return}if(Notification.permission!=="granted"){status.textContent="First tap Enable notifications and allow permission.";return}try{const registration=await navigator.serviceWorker.ready;await registration.showNotification("GoldTrader AI · Test",{body:"Notifications are enabled on this device. This is only a local test, not a trading signal.",icon:"./assets/goldtrader-mark.svg",tag:"goldtrader-test"});status.textContent="Local test notification displayed. This does not test server push."}catch(_){status.textContent="Could not send the test notification. Check browser and device notification settings."}})}
 setupNotifications();
 function syncSignalPage(signal,reason){$("signal-page-value").textContent=signal;$("signal-page-value").style.color=signal==="BUY"?"#55d6a2":signal==="SELL"?"#ff7884":"#e9c35b";$("signal-page-reason").textContent=reason;$("signal-page-price").textContent=price?"$"+fmt(price):"—";$("signal-page-rsi").textContent=$("rsi").textContent;["signal-entry","signal-sl","signal-tp1","signal-tp2","signal-rr","signal-invalidation"].forEach(id=>{const el=$(id);if(el)el.textContent="—"});const source=$("signal-source");if(source)source.textContent=candleFeed?.status==="ok"?"MarketAPI scheduled M5 · not verified as CXM":"MarketAPI M5 feed unavailable";}
