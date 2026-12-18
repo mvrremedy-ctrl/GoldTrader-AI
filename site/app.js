@@ -136,7 +136,66 @@ if(descendingHighs&&breakoutDown)push("Lower-high trendline breakdown","SELL","F
 return out;
 }
 
-const detectedPatterns=detectChartPatterns(rows,vol);const patternSetups=[detectedPatterns.find(x=>x.side==="BUY"),detectedPatterns.find(x=>x.side==="SELL")].filter(Boolean);patternSetups.forEach(x=>setups.push(x));
+
+function detectAdvancedStrategies(rows,vol,ctx){
+const out=[],n=rows.length,i=n-1,c=rows[i],p=rows[i-1],p2=rows[i-2];
+const o=rows.map(x=>+x.open),h=rows.map(x=>+x.high),l=rows.map(x=>+x.low),cl=rows.map(x=>+x.close);
+const bull=c.close>c.open,bear=c.close<c.open,body=Math.abs(c.close-c.open),range=Math.max(c.high-c.low,1e-9);
+const priorH=Math.max(...h.slice(-13,-1)),priorL=Math.min(...l.slice(-13,-1));
+const prevH=Math.max(...h.slice(-9,-1)),prevL=Math.min(...l.slice(-9,-1));
+const add=(name,side,why)=>out.push({name,side,score:2,why,category:"advanced"});
+const trendUp=ctx.trendUp,trendDown=ctx.trendDown,rs=ctx.rsi;
+const upperWick=c.high-Math.max(c.open,c.close),lowerWick=Math.min(c.open,c.close)-c.low;
+// 1–2. Liquidity sweep: wick takes a prior pool, candle closes back inside.
+if(c.low<prevL&&c.close>prevL&&bull&&lowerWick>body*.7)add("Sell-side liquidity sweep","BUY","Price swept recent lows and closed back above the liquidity level.");
+if(c.high>prevH&&c.close<prevH&&bear&&upperWick>body*.7)add("Buy-side liquidity sweep","SELL","Price swept recent highs and closed back below the liquidity level.");
+// 3–4. Structure breaks / change of character.
+if(trendUp&&c.close>priorH&&bull)add("Bullish break of structure (BOS)","BUY","Completed candle closed above the prior swing range in the prevailing uptrend.");
+if(trendDown&&c.close<priorL&&bear)add("Bearish break of structure (BOS)","SELL","Completed candle closed below the prior swing range in the prevailing downtrend.");
+if(trendDown&&c.close>priorH&&bull)add("Bullish change of character (CHoCH)","BUY","Price closed above a recent swing high against the prior bearish trend.");
+if(trendUp&&c.close<priorL&&bear)add("Bearish change of character (CHoCH)","SELL","Price closed below a recent swing low against the prior bullish trend.");
+// 5–6. Three-candle fair-value-gap formation.
+if(i>=2&&l[i]>h[i-2]&&bull&&c.close>p.high)add("Bullish fair value gap (FVG)","BUY","Three-candle upside imbalance formed; retracement/mitigation is still required.");
+if(i>=2&&h[i]<l[i-2]&&bear&&c.close<p.low)add("Bearish fair value gap (FVG)","SELL","Three-candle downside imbalance formed; retracement/mitigation is still required.");
+// 7–8. Last opposite candle before displacement, retested by current candle.
+if(i>=4&&rows[i-2].close<rows[i-2].open&&rows[i-1].close>rows[i-2].high&&c.low<=rows[i-2].high&&c.close>rows[i-2].open&&bull)add("Bullish order-block retest","BUY","Last bearish candle before an upside displacement is being retested.");
+if(i>=4&&rows[i-2].close>rows[i-2].open&&rows[i-1].close<rows[i-2].low&&c.high>=rows[i-2].low&&c.close<rows[i-2].open&&bear)add("Bearish order-block retest","SELL","Last bullish candle before a downside displacement is being retested.");
+// 9–10. Fibonacci retracement zone with continuation close.
+const swingHi=Math.max(...h.slice(-40,-1)),swingLo=Math.min(...l.slice(-40,-1)),span=swingHi-swingLo;
+const fibBuy=swingHi-span*.618,fibBuyTop=swingHi-span*.382;
+const fibSell=swingLo+span*.382,fibSellTop=swingLo+span*.618;
+if(trendUp&&c.low<=fibBuyTop&&c.low>=fibBuy-vol*.2&&bull&&c.close>p.close)add("Fibonacci 38.2–61.8% bullish pullback","BUY","Uptrend pulls into the Fibonacci retracement zone and prints a bullish continuation candle.");
+if(trendDown&&c.high>=fibSell&&c.high<=fibSellTop+vol*.2&&bear&&c.close<p.close)add("Fibonacci 38.2–61.8% bearish pullback","SELL","Downtrend rallies into the Fibonacci retracement zone and prints a bearish continuation candle.");
+// 11–12. Inside-bar breakouts.
+const inside=p.high<rows[i-2].high&&p.low>rows[i-2].low;
+if(inside&&c.close>p.high&&bull)add("Inside-bar bullish breakout","BUY","Price breaks above the prior inside-bar mother range.");
+if(inside&&c.close<p.low&&bear)add("Inside-bar bearish breakout","SELL","Price breaks below the prior inside-bar mother range.");
+// 13–14. Pin-bar rejection at nearby extremes.
+if(lowerWick>=body*2&&lowerWick>=range*.5&&c.close>c.low+range*.65&&c.low<=prevL+vol*.15)add("Bullish pin-bar rejection","BUY","Long lower rejection wick forms at a recent low.");
+if(upperWick>=body*2&&upperWick>=range*.5&&c.close<c.low+range*.35&&c.high>=prevH-vol*.15)add("Bearish pin-bar rejection","SELL","Long upper rejection wick forms at a recent high.");
+// 15–16. Three-candle reversal.
+if(p2.close<p2.open&&Math.abs(p.close-p.open)<Math.abs(p2.close-p2.open)*.55&&bull&&c.close>(p2.open+p2.close)/2)add("Morning-star style reversal","BUY","Three-candle bearish-to-bullish reversal sequence completed.");
+if(p2.close>p2.open&&Math.abs(p.close-p.open)<Math.abs(p2.close-p2.open)*.55&&bear&&c.close<(p2.open+p2.close)/2)add("Evening-star style reversal","SELL","Three-candle bullish-to-bearish reversal sequence completed.");
+// 17–18. ATR expansion breakout.
+const avgRange=rows.slice(-15,-1).reduce((s,x)=>s+(x.high-x.low),0)/14;
+if(c.close>priorH&&bull&&range>avgRange*1.35)add("ATR expansion breakout","BUY","Upside range break accompanied by a candle range expansion.");
+if(c.close<priorL&&bear&&range>avgRange*1.35)add("ATR expansion breakdown","SELL","Downside range break accompanied by a candle range expansion.");
+// 19–20. Tick-volume surge breakout. This is tick volume, not centralized XAUUSD volume.
+const vols=rows.slice(-21,-1).map(x=>Number(x.tick_volume??x.volume)).filter(Number.isFinite);
+const cv=Number(c.tick_volume??c.volume),vavg=vols.length?vols.reduce((a,b)=>a+b,0)/vols.length:0;
+if(vavg>0&&Number.isFinite(cv)&&cv>vavg*1.5&&c.close>priorH&&bull)add("Tick-volume surge breakout","BUY","Breakout candle tick volume exceeds its recent average; spot tick volume is only a proxy.");
+if(vavg>0&&Number.isFinite(cv)&&cv>vavg*1.5&&c.close<priorL&&bear)add("Tick-volume surge breakdown","SELL","Breakdown candle tick volume exceeds its recent average; spot tick volume is only a proxy.");
+// 21–22. Session VWAP proxy, reset at UTC date; requires feed tick-volume.
+let pv=0,vsum=0;for(let j=n-1;j>=0;j--){if(new Date(rows[j].time).toISOString().slice(0,10)!==new Date(c.time).toISOString().slice(0,10))break;const v=Number(rows[j].tick_volume??rows[j].volume);if(Number.isFinite(v)&&v>0){pv+=((rows[j].high+rows[j].low+rows[j].close)/3)*v;vsum+=v}}
+const vwap=vsum?pv/vsum:null;
+if(vwap&&trendUp&&p.close<=vwap&&c.close>vwap&&bull)add("UTC session VWAP reclaim","BUY","Price reclaims the tick-volume-weighted UTC session average.");
+if(vwap&&trendDown&&p.close>=vwap&&c.close<vwap&&bear)add("UTC session VWAP rejection","SELL","Price rejects the tick-volume-weighted UTC session average.");
+// 23–24. RSI divergence from recent swing extremes.
+if(rs&&i>20){const lowWindow=l.slice(-12,-1),highWindow=h.slice(-12,-1),rsiWindow=rs.slice(-12,-1).filter(Number.isFinite);const lowIdx=l.slice(-12,-1).indexOf(Math.min(...lowWindow)),highIdx=h.slice(-12,-1).indexOf(Math.max(...highWindow));if(c.low<Math.min(...lowWindow)&&rs[i]>rs[i-12+lowIdx]&&bull)add("Bullish RSI divergence","BUY","Price makes a lower low while RSI makes a higher low; candle turns bullish.");if(c.high>Math.max(...highWindow)&&rs[i]<rs[i-12+highIdx]&&bear)add("Bearish RSI divergence","SELL","Price makes a higher high while RSI makes a lower high; candle turns bearish.");}
+return out;
+}
+
+const detectedPatterns=detectChartPatterns(rows,vol);const patternSetups=[detectedPatterns.find(x=>x.side==="BUY"),detectedPatterns.find(x=>x.side==="SELL")].filter(Boolean);const advancedSetups=detectAdvancedStrategies(rows,vol,{trendUp,trendDown,rsi:rs});const advancedVotes=[advancedSetups.find(x=>x.side==="BUY"),advancedSetups.find(x=>x.side==="SELL")].filter(Boolean);patternSetups.forEach(x=>setups.push(x));advancedVotes.forEach(x=>setups.push(x));
 const buys=setups.filter(x=>x.side==="BUY"),sells=setups.filter(x=>x.side==="SELL");
 const bestBuy=buys.sort((a,b)=>b.score-a.score)[0],bestSell=sells.sort((a,b)=>b.score-a.score)[0];
 let side=bestBuy&&(!bestSell||bestBuy.score>=bestSell.score+1)?"BUY":bestSell&&(!bestBuy||bestSell.score>=bestBuy.score+1)?"SELL":null;
@@ -151,7 +210,7 @@ const distance=Math.max(vol*1.35,Math.abs(entry-(signal==="BUY"?Math.min(...lows
 sl=signal==="BUY"?entry-distance:entry+distance;tp1=signal==="BUY"?entry+distance:entry-distance;tp2=signal==="BUY"?entry+distance*2:entry-distance*2;rr=Math.abs(tp2-entry)/Math.abs(entry-sl);
 if(!Number.isFinite(rr)||rr<1.8){signal="WAIT";reason="Risk/reward check failed; no confirmed setup.";sl=tp1=tp2=rr=null}
 }else if(signal==="BUY"||signal==="SELL"){signal="WAIT";reason="ATR unavailable; cannot calculate protective levels."}
-return {signal,reason,rows,entry,sl,tp1,tp2,rr,ema20:e20[i],ema50:e50[i],rsi:mom,atr:vol,priorHigh,priorLow,trend:trendUp?"Bullish":trendDown?"Bearish":"Mixed",structure:closes[i]>priorHigh?"Upside breakout":closes[i]<priorLow?"Downside breakout":"No breakout",momentum:mom>=52?"Bullish":mom<=48?"Bearish":"Neutral",strategy,setups,patterns:patternSetups};
+return {signal,reason,rows,entry,sl,tp1,tp2,rr,ema20:e20[i],ema50:e50[i],rsi:mom,atr:vol,priorHigh,priorLow,trend:trendUp?"Bullish":trendDown?"Bearish":"Mixed",structure:closes[i]>priorHigh?"Upside breakout":closes[i]<priorLow?"Downside breakout":"No breakout",momentum:mom>=52?"Bullish":mom<=48?"Bearish":"Neutral",strategy,setups,patterns:detectedPatterns,advanced:advancedSetups};
 }
 function saveSignalHistory(result){
 try{
@@ -192,6 +251,7 @@ $("diag-integrity").textContent=rows.length+" valid completed candles";$("diag-t
 syncSignalPage(analysis.signal,analysis.reason);$("signal-entry").textContent=analysis.entry?"$"+fmt(analysis.entry):"—";$("signal-sl").textContent=analysis.sl?"$"+fmt(analysis.sl):"—";$("signal-tp1").textContent=analysis.tp1?"$"+fmt(analysis.tp1):"—";$("signal-tp2").textContent=analysis.tp2?"$"+fmt(analysis.tp2):"—";$("signal-rr").textContent=analysis.rr?"1:"+analysis.rr.toFixed(2):"—";$("signal-invalidation").textContent=analysis.sl?"M5 close beyond stop-loss":"No active setup";$("signal-source").textContent="MarketAPI M5 · CXM match not verified";
 $("analysis-explain").textContent=analysis.reason+" Indicators use completed MarketAPI M5 OHLC candles. Verify spread and execution price in CXM MT5.";
 const patternBox=$("pattern-results");if(patternBox){const ps=analysis.patterns||[];patternBox.innerHTML=ps.length?ps.map(x=>`<div class="bias-row"><span>${x.name} · ${x.why}</span><b>${x.side}</b></div>`).join(""):'<p class="muted">No chart pattern has a completed confirmation on the latest M5 candles.</p>';}
+const advBox=$("advanced-results");if(advBox){const ds=analysis.advanced||[];advBox.innerHTML=ds.length?ds.map(x=>`<div class="bias-row"><span>${x.name} · ${x.why}</span><b>${x.side}</b></div>`).join(""):'<p class="muted">No advanced setup is confirmed by the latest completed M5 candle.</p>';}
 $("feature-status").textContent="DATA STATUS: "+(q?.status==="LIVE"?"LIVE QUOTE + ":"")+"COMPLETED MARKETAPI M5 CANDLES · CXM MATCH NOT VERIFIED";
 $("data-note").textContent="MarketAPI M5 OHLC · "+rows.length+" completed candles · indicative feed, not CXM execution.";
 const vals=rows.map(c=>Number(c.close)),a=ema(vals,20),b=ema(vals,50),chartData=rows.slice(-100).map(c=>({p:Number(c.close)}));drawChart(chartData,a.slice(-100),b.slice(-100));$("chart-empty").style.display="none";notifySignal(analysis);$("connection").textContent=q?.status==="LIVE"?"MarketAPI live quote":"MarketAPI candles";
