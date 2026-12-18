@@ -69,6 +69,74 @@ add("RSI momentum",trendUp&&mom>=50&&mom<=68&&mom>rs[i-1]?"BUY":trendDown&&mom<=
 add("MACD confirmation",trendUp&&macdLine[i]>macdSignal[i]&&macdLine[i-1]<=macdSignal[i-1]?"BUY":trendDown&&macdLine[i]<macdSignal[i]&&macdLine[i-1]>=macdSignal[i-1]?"SELL":null,2,"MACD crossover agrees with the M5 EMA trend");
 // Strategy 6: Bollinger reversal at outer band
 add("Bollinger reversal",lows[i]<=lower&&closes[i]>lower&&bull&&mom<45?"BUY":highs[i]>=upper&&closes[i]<upper&&bear&&mom>55?"SELL":null,2,"Outer Bollinger Band rejection with RSI exhaustion");
+
+function detectChartPatterns(rows,vol){
+const n=rows.length,tail=rows.slice(-60),cl=tail.map(x=>Number(x.close)),hi=tail.map(x=>Number(x.high)),lo=tail.map(x=>Number(x.low));
+const last=tail[tail.length-1],prev=tail[tail.length-2],tol=Math.max((vol||0)*.45,Math.abs(last.close)*.00035);
+const peaks=[],troughs=[];
+for(let i=2;i<tail.length-2;i++){
+ if(hi[i]>=hi[i-1]&&hi[i]>=hi[i-2]&&hi[i]>hi[i+1]&&hi[i]>=hi[i+2])peaks.push({i,v:hi[i]});
+ if(lo[i]<=lo[i-1]&&lo[i]<=lo[i-2]&&lo[i]<lo[i+1]&&lo[i]<=lo[i+2])troughs.push({i,v:lo[i]});
+}
+const out=[],push=(name,side,why)=>out.push({name,side,score:2,why,category:"pattern"});
+const last3p=peaks.slice(-3),last3t=troughs.slice(-3),last2p=peaks.slice(-2),last2t=troughs.slice(-2);
+const near=(arr)=>arr.length>=2&&Math.max(...arr.map(x=>x.v))-Math.min(...arr.map(x=>x.v))<=tol;
+const rising=(arr)=>arr.length>=2&&arr[arr.length-1].v>arr[0].v+tol*.25;
+const falling=(arr)=>arr.length>=2&&arr[arr.length-1].v<arr[0].v-tol*.25;
+const rangeHigh=Math.max(...hi.slice(-18,-1)),rangeLow=Math.min(...lo.slice(-18,-1));
+const body=Math.abs(last.close-last.open),prevBody=Math.abs(prev.close-prev.open);
+const bull=last.close>last.open,bear=last.close<last.open,prevBull=prev.close>prev.open,prevBear=prev.close<prev.open;
+const breakoutUp=last.close>rangeHigh&&bull,breakoutDown=last.close<rangeLow&&bear;
+const recent=tail.slice(-24),base=recent[0],mid=recent[11],end=recent[23];
+const leftLow=Math.min(...lo.slice(-24,-15)),middleLow=Math.min(...lo.slice(-15,-7)),rightLow=Math.min(...lo.slice(-7));
+const leftHigh=Math.max(...hi.slice(-24,-15)),middleHigh=Math.max(...hi.slice(-15,-7)),rightHigh=Math.max(...hi.slice(-7));
+const lastHighs=peaks.slice(-3),lastLows=troughs.slice(-3);
+const descendingHighs=falling(lastHighs),ascendingLows=rising(lastLows);
+const ascendingHighs=rising(lastHighs),descendingLows=falling(lastLows);
+const upperFlat=near(lastHighs),lowerFlat=near(lastLows);
+// 1–3: double/triple swing reversals, confirmed only by neckline break.
+if(near(last2t)&&last.close>Math.max(...last2t.map(x=>x.v))+tol*.1)push("Double bottom","BUY","Two comparable swing lows followed by a bullish close above the intervening reaction high.");
+if(near(last3t)&&last.close>Math.max(...last3t.map(x=>x.v))+tol*.1)push("Triple bottom","BUY","Three comparable swing lows with a confirmed bullish recovery.");
+if(near(last2p)&&last.close<Math.min(...last2p.map(x=>x.v))-tol*.1)push("Double top","SELL","Two comparable swing highs followed by a bearish close below the intervening reaction low.");
+if(near(last3p)&&last.close<Math.min(...last3p.map(x=>x.v))-tol*.1)push("Triple top","SELL","Three comparable swing highs with a confirmed bearish breakdown.");
+// 4: head and shoulders / inverse head and shoulders.
+if(last3p.length===3&&last3p[1].v>last3p[0].v+tol&&last3p[1].v>last3p[2].v+tol&&Math.abs(last3p[0].v-last3p[2].v)<=tol&&last.close<Math.min(...lo.slice(last3p[0].i,last3p[2].i+1)))push("Head and shoulders","SELL","Middle swing high is higher than the shoulders and neckline has broken.");
+if(last3t.length===3&&last3t[1].v<last3t[0].v-tol&&last3t[1].v<last3t[2].v-tol&&Math.abs(last3t[0].v-last3t[2].v)<=tol&&last.close>Math.max(...hi.slice(last3t[0].i,last3t[2].i+1)))push("Inverse head and shoulders","BUY","Middle swing low is lower than the shoulders and neckline has broken.");
+// 5–6: triangle structures, including the screenshot's equal-highs/rising-lows formation.
+if(upperFlat&&ascendingLows&&last.close>Math.max(...lastHighs.map(x=>x.v))&&bull)push("Ascending triangle breakout","BUY","Flat resistance, rising swing lows and a completed close above resistance.");
+if(lowerFlat&&descendingHighs&&last.close<Math.min(...lastLows.map(x=>x.v))&&bear)push("Descending triangle breakdown","SELL","Flat support, falling swing highs and a completed close below support.");
+if(ascendingHighs&&descendingLows&&breakoutUp)push("Symmetrical triangle breakout","BUY","Contracting swing highs and lows followed by an upside close.");
+if(ascendingHighs&&descendingLows&&breakoutDown)push("Symmetrical triangle breakdown","SELL","Contracting swing highs and lows followed by a downside close.");
+// 7–8: wedges.
+if(descendingHighs&&descendingLows&&Math.abs((lastHighs.at(-1)?.v-lastHighs[0]?.v)||0)>Math.abs((lastLows.at(-1)?.v-lastLows[0]?.v)||0)&&breakoutUp)push("Falling wedge breakout","BUY","Descending converging boundaries with an upside breakout.");
+if(ascendingHighs&&ascendingLows&&Math.abs((lastHighs.at(-1)?.v-lastHighs[0]?.v)||0)>Math.abs((lastLows.at(-1)?.v-lastLows[0]?.v)||0)&&breakoutDown)push("Rising wedge breakdown","SELL","Ascending converging boundaries with a downside breakdown.");
+// 9–12: flags, pennants and range breaks.
+const impulse=cl.length>=30?cl[cl.length-12]-cl[cl.length-30]:0;
+const flagRange=Math.max(...hi.slice(-8))-Math.min(...lo.slice(-8));
+if(impulse>tol*4&&flagRange<Math.abs(impulse)*.65&&breakoutUp)push("Bull flag breakout","BUY","Strong prior upward impulse, compact pause and bullish continuation close.");
+if(impulse< -tol*4&&flagRange<Math.abs(impulse)*.65&&breakoutDown)push("Bear flag breakdown","SELL","Strong prior downward impulse, compact pause and bearish continuation close.");
+if(impulse>tol*4&&descendingHighs&&ascendingLows&&breakoutUp)push("Bull pennant breakout","BUY","Prior bullish impulse, converging pause and upside breakout.");
+if(impulse< -tol*4&&descendingHighs&&ascendingLows&&breakoutDown)push("Bear pennant breakdown","SELL","Prior bearish impulse, converging pause and downside breakout.");
+if(flagRange>0&&Math.max(...hi.slice(-12,-1))-Math.min(...lo.slice(-12,-1))<tol*5&&breakoutUp)push("Rectangle range breakout","BUY","Price compressed in a horizontal range and closed above its ceiling.");
+if(flagRange>0&&Math.max(...hi.slice(-12,-1))-Math.min(...lo.slice(-12,-1))<tol*5&&breakoutDown)push("Rectangle range breakdown","SELL","Price compressed in a horizontal range and closed below its floor.");
+// 13–16: rounded formations and engulfing reversals.
+if(leftLow>middleLow+tol&&rightLow>middleLow+tol&&rightLow<=leftLow+tol*1.5&&bull&&last.close>Math.max(...hi.slice(-8,-1)))push("Rounding bottom / cup recovery","BUY","Rounded recovery from a central low with a bullish close through nearby resistance.");
+if(leftHigh<middleHigh-tol&&rightHigh<middleHigh-tol&&rightHigh>=leftHigh-tol*1.5&&bear&&last.close<Math.min(...lo.slice(-8,-1)))push("Rounding top","SELL","Rounded rollover from a central high with a bearish close through nearby support.");
+if(prevBear&&bull&&last.close>prev.open&&last.open<prev.close&&body>prevBody&&lo.slice(-8).includes(Math.min(...lo.slice(-8))))push("Bullish engulfing at support","BUY","Bullish body engulfs the prior bearish body near the recent swing-low area.");
+if(prevBull&&bear&&last.close<prev.open&&last.open>prev.close&&body>prevBody&&hi.slice(-8).includes(Math.max(...hi.slice(-8))))push("Bearish engulfing at resistance","SELL","Bearish body engulfs the prior bullish body near the recent swing-high area.");
+// 17–24: trendline and channel / retest continuations.
+if(ascendingLows&&breakoutUp)push("Higher-low trendline breakout","BUY","Rising swing-low support with a confirmed close above the recent range.");
+if(descendingHighs&&breakoutDown)push("Lower-high trendline breakdown","SELL","Falling swing-high resistance with a confirmed close below the recent range.");
+if(ascendingLows&&last.close>last.open&&last.close>cl[cl.length-2]&&lo.at(-1)>Math.min(...lo.slice(-6,-1)))push("Rising support bounce","BUY","Price holds rising swing support and closes bullish.");
+if(descendingHighs&&last.close<last.open&&last.close<cl[cl.length-2]&&hi.at(-1)<Math.max(...hi.slice(-6,-1)))push("Falling resistance rejection","SELL","Price rejects falling swing resistance and closes bearish.");
+if(breakoutUp&&lo.at(-1)>=rangeHigh-tol&&bull)push("Bullish breakout retest","BUY","Former range ceiling is retested as support before continuation.");
+if(breakoutDown&&hi.at(-1)<=rangeLow+tol&&bear)push("Bearish breakdown retest","SELL","Former range floor is retested as resistance before continuation.");
+if(rising(lastLows)&&rising(lastHighs)&&breakoutUp)push("Ascending channel continuation","BUY","Higher highs and higher lows with a confirmed upside continuation.");
+if(falling(lastLows)&&falling(lastHighs)&&breakoutDown)push("Descending channel continuation","SELL","Lower highs and lower lows with a confirmed downside continuation.");
+return out;
+}
+
+const patternSetups=detectChartPatterns(rows,vol);patternSetups.forEach(x=>setups.push(x));
 const buys=setups.filter(x=>x.side==="BUY"),sells=setups.filter(x=>x.side==="SELL");
 const bestBuy=buys.sort((a,b)=>b.score-a.score)[0],bestSell=sells.sort((a,b)=>b.score-a.score)[0];
 let side=bestBuy&&(!bestSell||bestBuy.score>=bestSell.score+1)?"BUY":bestSell&&(!bestBuy||bestSell.score>=bestBuy.score+1)?"SELL":null;
@@ -83,7 +151,7 @@ const distance=Math.max(vol*1.35,Math.abs(entry-(signal==="BUY"?Math.min(...lows
 sl=signal==="BUY"?entry-distance:entry+distance;tp1=signal==="BUY"?entry+distance:entry-distance;tp2=signal==="BUY"?entry+distance*2:entry-distance*2;rr=Math.abs(tp2-entry)/Math.abs(entry-sl);
 if(!Number.isFinite(rr)||rr<1.8){signal="WAIT";reason="Risk/reward check failed; no confirmed setup.";sl=tp1=tp2=rr=null}
 }else if(signal==="BUY"||signal==="SELL"){signal="WAIT";reason="ATR unavailable; cannot calculate protective levels."}
-return {signal,reason,rows,entry,sl,tp1,tp2,rr,ema20:e20[i],ema50:e50[i],rsi:mom,atr:vol,priorHigh,priorLow,trend:trendUp?"Bullish":trendDown?"Bearish":"Mixed",structure:closes[i]>priorHigh?"Upside breakout":closes[i]<priorLow?"Downside breakout":"No breakout",momentum:mom>=52?"Bullish":mom<=48?"Bearish":"Neutral",strategy,setups};
+return {signal,reason,rows,entry,sl,tp1,tp2,rr,ema20:e20[i],ema50:e50[i],rsi:mom,atr:vol,priorHigh,priorLow,trend:trendUp?"Bullish":trendDown?"Bearish":"Mixed",structure:closes[i]>priorHigh?"Upside breakout":closes[i]<priorLow?"Downside breakout":"No breakout",momentum:mom>=52?"Bullish":mom<=48?"Bearish":"Neutral",strategy,setups,patterns:patternSetups};
 }
 function saveSignalHistory(result){
 try{
@@ -123,6 +191,7 @@ $("rsi").textContent=analysis.rsi.toFixed(1);$("ema20").textContent="$"+fmt(anal
 $("diag-integrity").textContent=rows.length+" valid completed candles";$("diag-trend").textContent=analysis.trend;$("diag-structure").textContent=analysis.structure;$("diag-rsi").textContent=analysis.rsi.toFixed(1);$("diag-atr").textContent=analysis.atr?"$"+fmt(analysis.atr):"Unavailable";$("diag-momentum").textContent=analysis.momentum;$("diag-readiness").textContent=analysis.signal==="WAIT"?"WAIT":analysis.signal.startsWith("POTENTIAL")?analysis.signal:"Confirmed "+analysis.signal;$("diag-summary").textContent=analysis.reason;
 syncSignalPage(analysis.signal,analysis.reason);$("signal-entry").textContent=analysis.entry?"$"+fmt(analysis.entry):"—";$("signal-sl").textContent=analysis.sl?"$"+fmt(analysis.sl):"—";$("signal-tp1").textContent=analysis.tp1?"$"+fmt(analysis.tp1):"—";$("signal-tp2").textContent=analysis.tp2?"$"+fmt(analysis.tp2):"—";$("signal-rr").textContent=analysis.rr?"1:"+analysis.rr.toFixed(2):"—";$("signal-invalidation").textContent=analysis.sl?"M5 close beyond stop-loss":"No active setup";$("signal-source").textContent="MarketAPI M5 · CXM match not verified";
 $("analysis-explain").textContent=analysis.reason+" Indicators use completed MarketAPI M5 OHLC candles. Verify spread and execution price in CXM MT5.";
+const patternBox=$("pattern-results");if(patternBox){const ps=analysis.patterns||[];patternBox.innerHTML=ps.length?ps.map(x=>`<div class="bias-row"><span>${x.name} · ${x.why}</span><b>${x.side}</b></div>`).join(""):'<p class="muted">No chart pattern has a completed confirmation on the latest M5 candles.</p>';}
 $("feature-status").textContent="DATA STATUS: "+(q?.status==="LIVE"?"LIVE QUOTE + ":"")+"COMPLETED MARKETAPI M5 CANDLES · CXM MATCH NOT VERIFIED";
 $("data-note").textContent="MarketAPI M5 OHLC · "+rows.length+" completed candles · indicative feed, not CXM execution.";
 const vals=rows.map(c=>Number(c.close)),a=ema(vals,20),b=ema(vals,50),chartData=rows.slice(-100).map(c=>({p:Number(c.close)}));drawChart(chartData,a.slice(-100),b.slice(-100));$("chart-empty").style.display="none";notifySignal(analysis);$("connection").textContent=q?.status==="LIVE"?"MarketAPI live quote":"MarketAPI candles";
