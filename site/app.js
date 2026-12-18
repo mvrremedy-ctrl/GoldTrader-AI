@@ -232,10 +232,12 @@ el.innerHTML=items.length?items.slice(0,30).map(x=>'<div class="bias-row"><span>
 }
 function notifySignal(result){
 if(!("Notification"in window)||Notification.permission!=="granted")return;
-const prefs={buy:true,sell:true,wait:true,price:false,...notificationPrefs()},key="goldtrader-last-alert",previous=localStorage.getItem(key),stamp=result.rows.at(-1)?.time||"";
-if(!stamp||result.signal==="WAIT"||!prefs[result.signal.toLowerCase()])return;
+const prefs={buy:true,sell:true,wait:true,price:false,...notificationPrefs()},key="goldtrader-last-alert",previous=localStorage.getItem(key),stamp=result.rows?.at(-1)?.time||"";
+if(!stamp)return;
+const prefKey=result.signal==="BUY"?"buy":result.signal==="SELL"?"sell":result.signal==="WAIT"?"wait":null;
+if(!prefKey||!prefs[prefKey])return;
 const id=result.signal+"|"+stamp;if(previous===id)return;
-const body=result.signal+" setup · Entry "+fmt(result.entry)+" · SL "+fmt(result.sl)+" · TP2 "+fmt(result.tp2)+" · 1:"+result.rr.toFixed(2)+". MarketAPI reference; verify CXM MT5.";
+const body=result.signal==="WAIT"?"No confirmed M5 setup. "+result.reason:"Entry "+fmt(result.entry)+" · SL "+fmt(result.sl)+" · TP2 "+fmt(result.tp2)+" · 1:"+result.rr.toFixed(2)+". MarketAPI reference; verify CXM MT5.";
 navigator.serviceWorker?.ready.then(reg=>reg.showNotification("GoldTrader AI · "+result.signal,{body,icon:"./assets/goldtrader-mark.svg",tag:"goldtrader-"+id, data:{url:"./#signals"}})).then(()=>localStorage.setItem(key,id)).catch(()=>{});
 }
 async function load(){
