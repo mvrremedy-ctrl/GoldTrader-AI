@@ -1,3 +1,7 @@
 [functions.market-data]
 # Public read-only market-data endpoint. The provider API key stays in Supabase secrets.
 verify_jwt = false
+
+[functions.send-push]
+# Publicly reachable endpoint protected by the PUSH_SENDER_SECRET bearer token.
+verify_jwt = false
