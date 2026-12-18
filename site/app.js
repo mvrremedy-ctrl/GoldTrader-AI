@@ -127,16 +127,16 @@ if(prevBull&&bear&&last.close<prev.open&&last.open>prev.close&&body>prevBody&&hi
 // 17–24: trendline and channel / retest continuations.
 if(ascendingLows&&breakoutUp)push("Higher-low trendline breakout","BUY","Rising swing-low support with a confirmed close above the recent range.");
 if(descendingHighs&&breakoutDown)push("Lower-high trendline breakdown","SELL","Falling swing-high resistance with a confirmed close below the recent range.");
-if(ascendingLows&&last.close>last.open&&last.close>cl[cl.length-2]&&lo.at(-1)>Math.min(...lo.slice(-6,-1)))push("Rising support bounce","BUY","Price holds rising swing support and closes bullish.");
-if(descendingHighs&&last.close<last.open&&last.close<cl[cl.length-2]&&hi.at(-1)<Math.max(...hi.slice(-6,-1)))push("Falling resistance rejection","SELL","Price rejects falling swing resistance and closes bearish.");
-if(breakoutUp&&lo.at(-1)>=rangeHigh-tol&&bull)push("Bullish breakout retest","BUY","Former range ceiling is retested as support before continuation.");
-if(breakoutDown&&hi.at(-1)<=rangeLow+tol&&bear)push("Bearish breakdown retest","SELL","Former range floor is retested as resistance before continuation.");
-if(rising(lastLows)&&rising(lastHighs)&&breakoutUp)push("Ascending channel continuation","BUY","Higher highs and higher lows with a confirmed upside continuation.");
-if(falling(lastLows)&&falling(lastHighs)&&breakoutDown)push("Descending channel continuation","SELL","Lower highs and lower lows with a confirmed downside continuation.");
+
+
+
+
+
+
 return out;
 }
 
-const patternSetups=detectChartPatterns(rows,vol);patternSetups.forEach(x=>setups.push(x));
+const detectedPatterns=detectChartPatterns(rows,vol);const patternSetups=[detectedPatterns.find(x=>x.side==="BUY"),detectedPatterns.find(x=>x.side==="SELL")].filter(Boolean);patternSetups.forEach(x=>setups.push(x));
 const buys=setups.filter(x=>x.side==="BUY"),sells=setups.filter(x=>x.side==="SELL");
 const bestBuy=buys.sort((a,b)=>b.score-a.score)[0],bestSell=sells.sort((a,b)=>b.score-a.score)[0];
 let side=bestBuy&&(!bestSell||bestBuy.score>=bestSell.score+1)?"BUY":bestSell&&(!bestBuy||bestSell.score>=bestBuy.score+1)?"SELL":null;
