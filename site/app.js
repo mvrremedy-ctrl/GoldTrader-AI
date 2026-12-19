@@ -17,7 +17,7 @@ if(guide)guide.addEventListener("click",()=>{bridgeMsg.textContent="Requirements
 setupMt5ConnectionPage();
 function closeMenu(){if(!drawer||!backdrop)return;drawer.classList.remove("open");drawer.setAttribute("aria-hidden","true");backdrop.hidden=true;document.body.classList.remove("nav-open");$("menu-open")?.setAttribute("aria-expanded","false")}
 function openMenu(){if(!drawer||!backdrop)return;drawer.classList.add("open");drawer.setAttribute("aria-hidden","false");backdrop.hidden=false;document.body.classList.add("nav-open");$("menu-open")?.setAttribute("aria-expanded","true")}
-function showPage(name,updateHash=true){const valid=["home","market","connection-page","signals","risk","strategy","assistant","login","signup","settings"].includes(name)?name:"home";document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+valid));drawer?.querySelectorAll("a[data-page]").forEach(a=>a.classList.toggle("active",a.dataset.page===valid));const titles={home:"Home",market:"Market analysis","connection-page":"MT5 connection",signals:"AI trading signals",risk:"Risk planner",strategy:"Strategy workspace",assistant:"Advanced AI research",login:"Log in",signup:"Create account",settings:"Settings"};document.title="GoldTrader AI · "+titles[valid];if(updateHash&&location.hash!=="#"+valid)history.pushState({page:valid},"","#"+valid);closeMenu();window.scrollTo(0,0);if(valid==="market")load()}
+function showPage(name,updateHash=true){const valid=["home","market","connection-page","signals","history","risk","strategy","assistant","login","signup","settings"].includes(name)?name:"home";document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+valid));drawer?.querySelectorAll("a[data-page]").forEach(a=>a.classList.toggle("active",a.dataset.page===valid));const titles={home:"Home",market:"Market analysis","connection-page":"MT5 connection",signals:"AI trading signals",history:"Signal history",risk:"Risk planner",strategy:"Strategy workspace",assistant:"Advanced AI research",login:"Log in",signup:"Create account",settings:"Settings"};document.title="GoldTrader AI · "+titles[valid];if(updateHash&&location.hash!=="#"+valid)history.pushState({page:valid},"","#"+valid);closeMenu();window.scrollTo(0,0);if(valid==="market")load();if(valid==="history")loadSignalHistory()}
 document.addEventListener("click",event=>{const open=event.target.closest("#menu-open");if(open){event.preventDefault();openMenu();return}if(event.target.closest("#menu-close")||event.target===backdrop){event.preventDefault();closeMenu();return}const link=event.target.closest("a[data-page], a.brand");if(!link)return;event.preventDefault();const page=link.dataset.page||(link.getAttribute("href")||"#home").slice(1)||"home";showPage(page)});
 window.addEventListener("popstate",()=>showPage(location.hash.slice(1),false));
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closeMenu()});
@@ -305,3 +305,35 @@ function startSignalPolling(){if(refreshTimer)clearInterval(refreshTimer);refres
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 startSignalPolling();
 load();
+const SIGNAL_HISTORY_URL="https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/signal-history";
+let signalHistoryCache=[];
+function escapeHistoryText(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
+function historyMoney(value){const n=Number(value);return Number.isFinite(n)?"$"+n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";}
+function renderSignalHistory(){
+ const list=$("history-list"),filter=$("history-filter");if(!list)return;
+ const mode=filter?.value||"ALL";
+ const rows=signalHistoryCache.filter(x=>mode==="ALL"||(mode==="BUY"&&String(x.signal).endsWith("BUY"))||(mode==="SELL"&&String(x.signal).endsWith("SELL"))||(mode==="CONFIRMED"&&!String(x.signal).startsWith("POTENTIAL"))||(mode==="POTENTIAL"&&String(x.signal).startsWith("POTENTIAL")));
+ list.innerHTML=rows.length?rows.map(x=>{
+  const side=String(x.signal||"").endsWith("BUY")?"BUY":"SELL",potential=String(x.signal||"").startsWith("POTENTIAL"),date=new Date(x.candle_time||x.created_at);
+  const stamp=Number.isNaN(date.getTime())?"Time unavailable":date.toLocaleString();
+  return '<article class="history-card"><div class="history-card-head"><span class="history-badge '+(side==="BUY"?"buy":"sell")+'">'+escapeHistoryText(x.signal)+'</span><time>'+escapeHistoryText(stamp)+'</time></div><div class="history-meta">XAUUSD · '+escapeHistoryText(x.timeframe||"M5")+' · '+(potential?"Potential setup":"Confirmed setup")+'</div><div class="history-levels"><div><small>Entry</small><b>'+historyMoney(x.entry)+'</b></div><div><small>Stop loss</small><b>'+historyMoney(x.sl)+'</b></div><div><small>TP1</small><b>'+historyMoney(x.tp1)+'</b></div><div><small>TP2</small><b>'+historyMoney(x.tp2)+'</b></div><div><small>Risk / reward</small><b>'+(Number.isFinite(Number(x.rr))?"1:"+Number(x.rr).toFixed(2):"—")+'</b></div></div><p class="history-strategy">'+escapeHistoryText(x.strategy||"Strategy not recorded")+'</p><p class="muted history-reason">'+escapeHistoryText(x.reason||"No reason recorded")+'</p></article>';
+ }).join(""):'<div class="history-empty">No saved signals match this filter.</div>';
+}
+async function loadSignalHistory(){
+ const status=$("history-status");if(!status)return;
+ status.textContent="Loading saved signals from the database…";
+ try{
+  const response=await fetch(SIGNAL_HISTORY_URL+"?limit=100",{cache:"no-store"});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||data.status!=="ok")throw new Error(data.message||"History service returned HTTP "+response.status);
+  signalHistoryCache=Array.isArray(data.signals)?data.signals:[];
+  const total=signalHistoryCache.length,buy=signalHistoryCache.filter(x=>String(x.signal).endsWith("BUY")).length,sell=signalHistoryCache.filter(x=>String(x.signal).endsWith("SELL")).length;
+  if($("history-total"))$("history-total").textContent=String(total);
+  if($("history-buy"))$("history-buy").textContent=String(buy);
+  if($("history-sell"))$("history-sell").textContent=String(sell);
+  status.textContent=total?"Showing the latest "+total+" saved signal events.":"No signal events have been saved yet.";
+  renderSignalHistory();
+ }catch(error){status.textContent="Could not load signal history: "+(error.message||String(error));$("history-list").innerHTML='<div class="history-empty">History service unavailable. Check that the signal-history Edge Function is deployed.</div>';}
+}
+$("history-filter")?.addEventListener("change",renderSignalHistory);
+$("history-refresh")?.addEventListener("click",loadSignalHistory);
