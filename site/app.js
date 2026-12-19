@@ -305,7 +305,6 @@ function startSignalPolling(){if(refreshTimer)clearInterval(refreshTimer);refres
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 startSignalPolling();
 load();
-const SIGNAL_HISTORY_URL="https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/signal-history";
 let signalHistoryCache=[];
 function escapeHistoryText(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
 function historyMoney(value){const n=Number(value);return Number.isFinite(n)?"$"+n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";}
@@ -323,7 +322,7 @@ async function loadSignalHistory(){
  const status=$("history-status");if(!status)return;
  status.textContent="Loading saved signals from the database…";
  try{
-  const response=await fetch(SIGNAL_HISTORY_URL+"?limit=100",{cache:"no-store"});
+  const response=await fetch("https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/signal-history?limit=100",{cache:"no-store"});
   const data=await response.json().catch(()=>({}));
   if(!response.ok||data.status!=="ok")throw new Error(data.message||"History service returned HTTP "+response.status);
   signalHistoryCache=Array.isArray(data.signals)?data.signals:[];
