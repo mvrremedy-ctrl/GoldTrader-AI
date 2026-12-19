@@ -48,6 +48,7 @@ Deno.serve(async(req:Request)=>{
   const saved=await fetch(url+"/rest/v1/signal_events",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({event_id:eventId,symbol:"XAUUSD",timeframe:"M5",candle_time:result.candleTime,signal,reason:result.reason,strategy:result.strategy,entry:result.entry,sl:result.sl,tp1:result.tp1,tp2:result.tp2,rr:result.rr})});
   if(saved.status===409)return Response.json({status:"duplicate_suppressed",event_id:eventId,signal},{headers:cors});
   if(!saved.ok){console.error("signal event storage failed",saved.status,(await saved.text()).slice(0,250));return Response.json({status:"storage_error"},{status:502,headers:cors});}
+  if(!signal.startsWith("CONFIRMED"))return Response.json({status:"potential_saved_no_push",signal,event_id:eventId,reason:result.reason},{headers:cors});
   const push=await fetch(url+"/functions/v1/send-push",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+pushSecret},body:JSON.stringify({action:"signal",signal,candleTime:result.candleTime,reason:result.reason,entry:result.entry,sl:result.sl,tp2:result.tp2})});
   const pushResult=await push.json().catch(()=>({}));
   return Response.json({status:"evaluated",signal,event_id:eventId,push_http_status:push.status,push:pushResult,analysis:result},{headers:cors});
