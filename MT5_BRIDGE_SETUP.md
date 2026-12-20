@@ -34,7 +34,7 @@ Do not enable DLL imports. The EA does not need them.
 2. In MT5 desktop, open MetaEditor, create a new Expert Advisor, and paste `mt5/GoldTraderAI_ReadOnly.mq5`.
 3. Compile it. Attach it to an XAUUSD chart (or the broker's exact gold symbol).
 4. In the EA Inputs, set `PairingCode` to the 10-character code from the web app and confirm `BridgeUrl` points to the deployed function.
-5. Keep the terminal connected to the **CXM demo** account. The EA stores its generated bridge token in the MT5 common Files folder; the pairing code is single-use.
+5. Keep the terminal connected to the **CXM demo** account. The EA stores its generated bridge token in the MT5 terminal's own Files folder; the pairing code is single-use.
 
 After pairing, clear the PairingCode input (the stored token is reused). Keep MT5 running for live status updates.
 
