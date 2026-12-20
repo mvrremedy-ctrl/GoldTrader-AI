@@ -4,8 +4,8 @@
 //| Contains NO order placement or trade-management functions.       |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.00"
-#property description "GoldTrader AI read-only demo telemetry connector"
+#property version   "1.01"
+#property description "GoldTrader AI read-only demo telemetry connector with UTC-normalized candle timestamps"
 
 input string BridgeUrl = "https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/mt5-bridge";
 input string PairingCode = ""; // Generate in GoldTrader AI, then enter once here
@@ -101,12 +101,21 @@ string BuildCandles()
    ArraySetAsSeries(rates, true);
    int copied = CopyRates(SymbolToSend, PERIOD_M5, 1, 60, rates);
    if(copied <= 0) return "[]";
+   // MT5 candle datetimes use broker-server time. Convert them to UTC
+   // before sending because the web app parses timestamps as UTC.
+   long brokerUtcOffsetSeconds = (long)(TimeTradeServer() - TimeGMT());
+   if(MathAbs((double)brokerUtcOffsetSeconds) > 14 * 60 * 60)
+   {
+      Print("GoldTrader: abnormal broker/UTC clock offset; candle upload skipped.");
+      return "[]";
+   }
    string output = "[";
    for(int i=copied-1; i>=0; i--)
    {
       if(i != copied-1) output += ",";
+      long candleUtc = (long)rates[i].time - brokerUtcOffsetSeconds;
       output += StringFormat("{\"time\":%I64d,\"open\":%.8f,\"high\":%.8f,\"low\":%.8f,\"close\":%.8f,\"tick_volume\":%I64d}",
-         (long)rates[i].time, rates[i].open, rates[i].high, rates[i].low, rates[i].close, (long)rates[i].tick_volume);
+         candleUtc, rates[i].open, rates[i].high, rates[i].low, rates[i].close, (long)rates[i].tick_volume);
    }
    return output + "]";
 }
