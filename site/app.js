@@ -139,7 +139,7 @@ async function refreshCandleFeed(){
  }catch(e){
   feedError=e.message||"CXM MT5 data unavailable";
   candleFeed={status:"unavailable",source:"CXM MT5",candles:[]};
-  if($("feature-status"))$("feature-status").textContent="DATA STATUS: "+feedError+" · WAIT · NO MARKETAPI FALLBACK";
+  if($("feature-status"))$("feature-status").textContent="DATA STATUS: "+feedError+" · WAIT · NO FALLBACK";
   return false;
  }
 }
