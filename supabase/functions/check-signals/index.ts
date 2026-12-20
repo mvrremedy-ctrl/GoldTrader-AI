@@ -70,6 +70,7 @@ Deno.serve(async(req:Request)=>{
    time:x.time,open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),tick_volume:Number(x.tick_volume||0)
   })).filter((x:any)=>typeof x.time==="string"&&Number.isFinite(Date.parse(x.time))&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high)).sort((a:any,b:any)=>Date.parse(a.time)-Date.parse(b.time));
   if(candles.length<60)return Response.json({status:"wait",reason:"Need at least 60 valid completed M5 candles from CXM MT5.",candles:candles.length,source:"CXM MT5",broker_symbol:brokerSymbol},{headers:cors});
+  if(candles.some((c:any,i:number)=>i>0&&Date.parse(c.time)<=Date.parse(candles[i-1].time)))return Response.json({status:"wait",reason:"MT5 candle timestamps are duplicated or invalid.",source:"CXM MT5"},{headers:cors});
   const latest=candles[candles.length-1],age=Date.now()-Date.parse(latest.time);
   if(!Number.isFinite(age)||age<0||age>10*60*1000)return Response.json({status:"wait",reason:"Latest completed CXM MT5 M5 candle is stale.",age_ms:age,source:"CXM MT5",broker_symbol:brokerSymbol},{headers:cors});
   const result=evaluate(candles);
