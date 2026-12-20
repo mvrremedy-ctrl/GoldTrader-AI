@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07090d"><title>Demo Auto-Trading Setup · GoldTrader AI</title>
+<link rel="stylesheet" href="./styles.css">
+<style>
+.auto-wrap{max-width:760px;margin:30px auto;padding:0 16px}.auto-head{margin-bottom:20px}.auto-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.auto-field{display:grid;gap:7px}.auto-field input,.auto-field select{width:100%}.auto-status{padding:14px;border:1px solid #8c7130;border-radius:12px;background:#211b0e;margin:16px 0}.auto-status strong{display:block;color:var(--gold);margin-bottom:4px}.auto-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.auto-actions button{cursor:pointer;border:0}.auto-actions .btn-secondary{border:1px solid #45536a}.guard-list{display:grid;gap:9px;padding-left:18px}.readonly-pill{display:inline-block;padding:5px 9px;border:1px solid #53606e;border-radius:20px;font-size:11px;color:var(--muted)}@media(max-width:560px){.auto-grid{grid-template-columns:1fr}.auto-actions{flex-direction:column}.auto-actions button{width:100%}}
+</style>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="./index.html"><span>GOLDTRADER <b>AI</b></span></a><div class="top-actions"><a class="account-link" href="./index.html">Back to dashboard</a></div></header>
+<main class="auto-wrap">
+<div class="auto-head"><div class="eyebrow">DEMO AUTOMATION · CONFIGURATION ONLY</div><h1>Auto-trading setup</h1><p class="muted">Save your demo testing preferences. This page does not connect to MT5, submit orders, or activate automatic trading.</p></div>
+<section class="panel">
+<div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2>Trading preferences</h2><span class="readonly-pill">DEMO ONLY</span></div>
+<div class="auto-grid">
+<label class="auto-field">Account environment<select id="environment"><option value="demo" selected>Demo</option><option value="live" disabled>Live — disabled</option></select></label>
+<label class="auto-field">Symbol<input id="symbol" value="XAUUSD" readonly></label>
+<label class="auto-field">Risk per trade (%)<input id="risk" type="number" min="0.1" max="0.5" step="0.05" value="0.5"></label>
+<label class="auto-field">Maximum trades per day<input id="daily-limit" type="number" min="1" max="5" step="1" value="5"></label>
+<label class="auto-field">Signal timeframe<select id="timeframe"><option value="M5" selected>M5 — 5 minutes</option></select></label>
+<label class="auto-field">Execution mode<input value="OFF — no orders can be sent" readonly></label>
+</div>
+<div class="auto-status" role="status"><strong id="save-state">AUTOMATIC EXECUTION: DISABLED</strong><span id="status-detail">Preferences have not been saved yet. The MT5 execution bridge and order API do not exist in this deployment.</span></div>
+<div class="auto-actions"><button id="save" class="btn btn-primary" type="button">Save demo preferences</button><button id="reset" class="btn btn-secondary" type="button">Reset defaults</button></div>
+<p id="message" class="auth-message" role="status">Settings are stored only in this browser on this device. They are not synced to your MT5 account.</p>
+</section>
+<section class="panel">
+<div class="eyebrow">REQUIRED BEFORE ANY DEMO ORDER TEST</div><h2>Safety and connection checklist</h2>
+<ul class="guard-list">
+<li>Fresh, completed M5 candles from the actual MT5 demo terminal.</li>
+<li>Broker symbol, contract size, tick value, volume step and minimum lot verified.</li>
+<li>Read-only MT5 bridge tested before order permissions are introduced.</li>
+<li>Risk sizing independently checked against account equity and stop distance.</li>
+<li>Daily trade limit enforced server-side and in the MT5 Expert Advisor.</li>
+<li>Duplicate-order protection, stale-signal rejection and emergency stop tested.</li>
+<li>Demo execution logs reviewed before considering any future live capability.</li>
+</ul>
+<p class="footnote">Current project status: MT5 bridge and order execution are not deployed. MarketAPI reference candles are not yet verified against your broker. Therefore, this configuration is a saved preference only—not a trading bot.</p>
+</section>
+<p><a class="text-link" href="./index.html#connection-page">Open MT5 connection setup →</a></p>
+</main>
+<script>
+(function(){
+ const $=id=>document.getElementById(id),key="goldtrader-auto-config-v1";
+ const defaults={environment:"demo",symbol:"XAUUSD",risk:0.5,dailyLimit:5,timeframe:"M5",executionEnabled:false};
+ function read(){try{return {...defaults,...JSON.parse(localStorage.getItem(key)||"{}")}}catch(_){return {...defaults}}}
+ function render(c){$("environment").value="demo";$("symbol").value="XAUUSD";$("risk").value=String(c.risk);$("daily-limit").value=String(c.dailyLimit);$("timeframe").value="M5";$("save-state").textContent="AUTOMATIC EXECUTION: DISABLED";$("status-detail").textContent="Demo preferences loaded. No MT5 order connection is available; live trading remains disabled."}
+ function save(){const risk=Number($("risk").value),limit=Number($("daily-limit").value);if(!Number.isFinite(risk)||risk<=0||risk>0.5){$("message").textContent="Risk must be greater than 0 and no more than 0.5%.";return}if(!Number.isInteger(limit)||limit<1||limit>5){$("message").textContent="Daily trade limit must be between 1 and 5.";return}const c={...defaults,risk,dailyLimit:limit};try{localStorage.setItem(key,JSON.stringify(c));render(c);$("message").textContent="Demo preferences saved on this device. Execution is still OFF; no orders were sent."}catch(_){$("message").textContent="Could not save preferences in this browser."}}
+ $("save").addEventListener("click",save);$("reset").addEventListener("click",()=>{try{localStorage.removeItem(key)}catch(_){}render(defaults);$("message").textContent="Demo defaults restored. Execution remains OFF."});render(read());
+})();
+</script>
+</body></html>
