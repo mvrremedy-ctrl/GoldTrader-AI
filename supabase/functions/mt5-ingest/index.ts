@@ -22,13 +22,10 @@ Deno.serve(async (req: Request) => {
 
   const expected = Deno.env.get("MT5_INGEST_TOKEN");
   const supplied = req.headers.get("x-mt5-token") ?? "";
-  if (!expected || supplied.length !== expected.length ||
-      !crypto.subtle.timingSafeEqual) {
-    // Web Crypto does not expose timingSafeEqual in every Deno runtime; compare below.
-    if (!expected || supplied !== expected) return reply({ status: "unauthorized" }, 401);
-  } else if (supplied !== expected) {
-    return reply({ status: "unauthorized" }, 401);
-  }
+  if (!expected || supplied.length !== expected.length) return reply({ status: "unauthorized" }, 401);
+  let mismatch = 0;
+  for (let i = 0; i < expected.length; i++) mismatch |= expected.charCodeAt(i) ^ supplied.charCodeAt(i);
+  if (mismatch !== 0) return reply({ status: "unauthorized" }, 401);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
