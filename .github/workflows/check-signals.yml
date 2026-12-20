@@ -1,0 +1,36 @@
+name: Evaluate GoldTrader AI signals from CXM MT5
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: goldtrader-signal-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require signal checker secret
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "::error::Add the CRON_SECRET GitHub Actions repository secret. It must match the CRON_SECRET configured in Supabase."
+            exit 1
+          fi
+      - name: Evaluate latest CXM MT5 candles
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --fail-with-body --max-time 30 --retry 2 \
+            --request POST \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            --header "Content-Type: application/json" \
+            --data '{}' \
+            "https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/check-signals"

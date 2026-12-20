@@ -21,7 +21,7 @@ Deno.serve(async(request:Request)=>{
    const potential=signal.startsWith("POTENTIAL");
    const confirmed=signal.startsWith("CONFIRMED ");
    const levels=body.entry&&body.sl&&body.tp2?"Entry "+Number(body.entry).toFixed(2)+" · SL "+Number(body.sl).toFixed(2)+" · TP2 "+Number(body.tp2).toFixed(2):"";
-   payload={title:"GoldTrader AI · "+(confirmed?signal:signal)+(potential?" ⚠":""),body:(potential?"NOT CONFIRMED — do not enter. ":confirmed?"CONFIRMED by the M5 rules. Verify price and spread in CXM MT5 before any decision. ":"")+String(body.reason).slice(0,220)+(levels?" · "+levels:"")+" · MarketAPI reference; verify CXM MT5.",url:"./#signals",tag:"gt-"+signal.replace(/\s+/g,"-")+"-"+String(body.candleTime).replace(/[^0-9]/g,"")};
+   payload={title:"GoldTrader AI · "+(confirmed?signal:signal)+(potential?" ⚠":""),body:(potential?"NOT CONFIRMED — do not enter. ":confirmed?"CONFIRMED by the M5 rules. Verify price and spread in CXM MT5 before any decision. ":"")+String(body.reason).slice(0,220)+(levels?" · "+levels:"")+" · Source: read-only CXM MT5 "+String(body.brokerSymbol||"XAUUSD")+" M5.",url:"./#signals",tag:"gt-"+signal.replace(/\s+/g,"-")+"-"+String(body.candleTime).replace(/[^0-9]/g,"")};
   } else return Response.json({status:"invalid_action"},{status:400,headers});
   const keys=await webpush.importVapidKeys(vapidJwk(publicKey,privateKey)); const appServer=await webpush.ApplicationServer.new({contactInformation:subject,vapidKeys:keys});
   const query=await fetch(supabaseUrl+"/rest/v1/push_subscriptions?select=id,endpoint,subscription",{headers:{apikey:serviceKey,Authorization:"Bearer "+serviceKey}});

@@ -1,4 +1,3 @@
-const MARKET_DATA_URL="https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/market-data";
 const cors={"Access-Control-Allow-Origin":"https://mvrremedy-ctrl.github.io","Access-Control-Allow-Headers":"authorization, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"};
 const ema=(v:number[],p:number)=>{const k=2/(p+1),o:number[]=[];v.forEach((x,i)=>o.push(i?x*k+o[i-1]*(1-k):x));return o;};
 function rsi(v:number[],p=14){let g=0,l=0;for(let i=1;i<=p;i++){const d=v[i]-v[i-1];g+=Math.max(d,0);l+=Math.max(-d,0);}let ag=g/p,al=l/p;const out=Array(v.length).fill(null);for(let i=p;i<v.length;i++){if(i>p){const d=v[i]-v[i-1];ag=(ag*(p-1)+Math.max(d,0))/p;al=(al*(p-1)+Math.max(-d,0))/p;}out[i]=al===0?100:100-100/(1+ag/al);}return out;}
@@ -60,22 +59,30 @@ Deno.serve(async(req:Request)=>{
  const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),pushSecret=Deno.env.get("PUSH_SENDER_SECRET");
  if(!url||!key||!pushSecret)return Response.json({status:"not_configured"},{status:503,headers:cors});
  try{
-  const feedRes=await fetch(MARKET_DATA_URL,{headers:{"Cache-Control":"no-store"},signal:AbortSignal.timeout(15000)});
-  if(!feedRes.ok)return Response.json({status:"market_data_error",http_status:feedRes.status},{status:502,headers:cors});
-  const feed=await feedRes.json(),candles=Array.isArray(feed.candles)?feed.candles.filter((x:any)=>x.complete===true&&[x.open,x.high,x.low,x.close].every((v:any)=>Number.isFinite(Number(v)))):[];
-  if(feed.status!=="ok"||candles.length<60)return Response.json({status:"wait",reason:"Insufficient completed M5 candles.",candles:candles.length},{headers:cors});
+  const freshSince=new Date(Date.now()-45000).toISOString();
+  const deviceRes=await fetch(url+"/rest/v1/mt5_bridge_devices?select=broker_server,symbol,bid,ask,candles,last_seen&last_seen=gte."+encodeURIComponent(freshSince)+"&order=last_seen.desc&limit=1",{headers:{apikey:key,Authorization:"Bearer "+key,Accept:"application/json"},signal:AbortSignal.timeout(15000)});
+  if(!deviceRes.ok)return Response.json({status:"mt5_status_error",http_status:deviceRes.status},{status:502,headers:cors});
+  const devices=await deviceRes.json(),device=Array.isArray(devices)?devices[0]:null;
+  if(!device)return Response.json({status:"wait",reason:"No MT5 bridge heartbeat received in the last 45 seconds. Signal generation is paused.",source:"CXM MT5"},{headers:cors});
+  const brokerSymbol=String(device.symbol||"");
+  if(!/^XAUUSD/i.test(brokerSymbol))return Response.json({status:"wait",reason:"Connected MT5 symbol is not XAUUSD.",broker_symbol:brokerSymbol},{headers:cors});
+  const candles=(Array.isArray(device.candles)?device.candles:[]).map((x:any)=>({
+   time:x.time,open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),tick_volume:Number(x.tick_volume||0)
+  })).filter((x:any)=>typeof x.time==="string"&&Number.isFinite(Date.parse(x.time))&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high)).sort((a:any,b:any)=>Date.parse(a.time)-Date.parse(b.time));
+  if(candles.length<60)return Response.json({status:"wait",reason:"Need at least 60 valid completed M5 candles from CXM MT5.",candles:candles.length,source:"CXM MT5",broker_symbol:brokerSymbol},{headers:cors});
+  if(candles.some((c:any,i:number)=>i>0&&Date.parse(c.time)<=Date.parse(candles[i-1].time)))return Response.json({status:"wait",reason:"MT5 candle timestamps are duplicated or invalid.",source:"CXM MT5"},{headers:cors});
   const latest=candles[candles.length-1],age=Date.now()-Date.parse(latest.time);
-  if(!Number.isFinite(age)||age<0||age>10*60*1000)return Response.json({status:"wait",reason:"Latest completed M5 candle is stale.",age_ms:age},{headers:cors});
+  if(!Number.isFinite(age)||age<0||age>10*60*1000)return Response.json({status:"wait",reason:"Latest completed CXM MT5 M5 candle is stale.",age_ms:age,source:"CXM MT5",broker_symbol:brokerSymbol},{headers:cors});
   const result=evaluate(candles);
   if(result.signal==="WAIT")return Response.json({status:"wait",...result},{headers:cors});
   const signal=result.signal,side=signal.endsWith("BUY")?"BUY":"SELL";
   const eventId="XAUUSD|M5|"+result.candleTime+"|"+signal;
   const saved=await fetch(url+"/rest/v1/signal_events",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({event_id:eventId,symbol:"XAUUSD",timeframe:"M5",candle_time:result.candleTime,signal,reason:result.reason,strategy:result.strategy,entry:result.entry,sl:result.sl,tp1:result.tp1,tp2:result.tp2,rr:result.rr})});
-  if(saved.status===409)return Response.json({status:"duplicate_suppressed",event_id:eventId,signal},{headers:cors});
+  if(saved.status===409)return Response.json({status:"duplicate_suppressed",event_id:eventId,signal,source:"CXM MT5",broker_symbol:brokerSymbol},{headers:cors});
   if(!saved.ok){console.error("signal event storage failed",saved.status,(await saved.text()).slice(0,250));return Response.json({status:"storage_error"},{status:502,headers:cors});}
-  if(!signal.startsWith("CONFIRMED"))return Response.json({status:"potential_saved_no_push",signal,event_id:eventId,reason:result.reason},{headers:cors});
-  const push=await fetch(url+"/functions/v1/send-push",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+pushSecret},body:JSON.stringify({action:"signal",signal,candleTime:result.candleTime,reason:result.reason,entry:result.entry,sl:result.sl,tp2:result.tp2})});
+  if(!signal.startsWith("CONFIRMED"))return Response.json({status:"potential_saved_no_push",signal,event_id:eventId,reason:result.reason,source:"CXM MT5",broker_symbol:brokerSymbol},{headers:cors});
+  const push=await fetch(url+"/functions/v1/send-push",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+pushSecret},body:JSON.stringify({action:"signal",signal,candleTime:result.candleTime,reason:result.reason,entry:result.entry,sl:result.sl,tp2:result.tp2,brokerSymbol})});
   const pushResult=await push.json().catch(()=>({}));
-  return Response.json({status:"evaluated",signal,event_id:eventId,push_http_status:push.status,push:pushResult,analysis:result},{headers:cors});
+  return Response.json({status:"evaluated",signal,event_id:eventId,source:"CXM MT5",broker_symbol:brokerSymbol,push_http_status:push.status,push:pushResult,analysis:result},{headers:cors});
  }catch(error){console.error("signal checker error",error instanceof Error?error.message:String(error));return Response.json({status:"checker_error"},{status:500,headers:cors});}
 });
