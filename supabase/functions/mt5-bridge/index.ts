@@ -103,7 +103,7 @@ Deno.serve(async (request: Request) => {
         last_seen: new Date().toISOString(),
       });
       if (!updated.length) return json({ status: "unauthorized" }, 401);
-      return json({ status: "ok", received_candles": cleanCandles.length, last_seen: updated[0].last_seen });
+      return json({ status: "ok", received_candles: cleanCandles.length, last_seen: updated[0].last_seen });
     }
     if (action === "status") {
       const appKey = request.headers.get("x-app-key") || "";
