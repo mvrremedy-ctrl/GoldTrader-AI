@@ -26,7 +26,7 @@ string JsonEscape(string value)
 
 string LoadToken()
 {
-   int handle = FileOpen(tokenFile, FILE_READ|FILE_TXT|FILE_COMMON|FILE_ANSI);
+   int handle = FileOpen(tokenFile, FILE_READ|FILE_TXT|FILE_ANSI);
    if(handle == INVALID_HANDLE) return "";
    string value = FileReadString(handle);
    FileClose(handle);
@@ -35,8 +35,8 @@ string LoadToken()
 
 void SaveToken(string value)
 {
-   int handle = FileOpen(tokenFile, FILE_WRITE|FILE_TXT|FILE_COMMON|FILE_ANSI);
-   if(handle == INVALID_HANDLE) { Print("GoldTrader: could not save bridge token locally."); return; }
+   int handle = FileOpen(tokenFile, FILE_WRITE|FILE_TXT|FILE_ANSI);
+   if(handle == INVALID_HANDLE) { Print("GoldTrader: could not save bridge token in this terminal's Files folder."); return; }
    FileWriteString(handle, value);
    FileClose(handle);
 }
