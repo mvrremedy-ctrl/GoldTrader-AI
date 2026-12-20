@@ -13,3 +13,11 @@ verify_jwt = false
 [functions.mt5-bridge]
 # The bridge validates its own short-lived pairing codes and device bearer tokens.
 verify_jwt = false
+
+[functions.register-push]
+# Browser-origin-checked endpoint validates and stores Web Push subscriptions.
+verify_jwt = false
+
+[functions.signal-history]
+# Public read-only signal history endpoint; browser access is restricted by CORS.
+verify_jwt = false
