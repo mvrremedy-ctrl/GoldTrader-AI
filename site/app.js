@@ -17,6 +17,7 @@ async function mt5BridgeRequest(action,extra={}){
 }
 function renderMt5Device(data){
  const title=$("bridge-status-title"),detail=$("bridge-status-detail");
+ const marketStatus=$("mt5-market-status");if(marketStatus)marketStatus.textContent=data?.connected?"Connected · read-only":"Not connected";
  if(!data||!data.connected){if(title)title.textContent=data?.status==="stale"?"MT5 connector offline · stale":"Connector not paired";if(detail)detail.textContent=data?.status==="stale"?"Last heartbeat is older than 45 seconds. Check that MT5 desktop and the EA are running.":"Generate a pairing code, then enter it in the Windows MT5 Expert Advisor.";return}
  const d=data.device||{};
  if(title)title.textContent="MT5 connected · Read-only";
@@ -26,7 +27,7 @@ function renderMt5Device(data){
  set("mt5-equity",d.equity==null?"—":Number(d.equity).toFixed(2)+" "+(d.account_currency||""));
  set("mt5-quote",d.bid==null||d.ask==null?"—":Number(d.bid).toFixed(2)+" / "+Number(d.ask).toFixed(2));
  set("mt5-positions",d.open_positions==null?"Not received":String(d.open_positions));
- set("mt5-candles",Array.isArray(d.candles)?String(d.candles.length)+" received":"Not received");
+ set("mt5-candles",Array.isArray(d.candles)?String(d.candles.length)+" received":"Not received");set("mt5-market-status","Connected · read-only");
 }
 async function checkMt5Bridge(){
  const msg=$("mt5-connector-message");
@@ -58,7 +59,7 @@ function setupMt5ConnectionPage(){
 setupMt5ConnectionPage();
 function closeMenu(){if(!drawer||!backdrop)return;drawer.classList.remove("open");drawer.setAttribute("aria-hidden","true");backdrop.hidden=true;document.body.classList.remove("nav-open");$("menu-open")?.setAttribute("aria-expanded","false")}
 function openMenu(){if(!drawer||!backdrop)return;drawer.classList.add("open");drawer.setAttribute("aria-hidden","false");backdrop.hidden=false;document.body.classList.add("nav-open");$("menu-open")?.setAttribute("aria-expanded","true")}
-function showPage(name,updateHash=true){const valid=["home","market","connection-page","signals","history","risk","strategy","assistant","login","signup","settings"].includes(name)?name:"home";document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+valid));drawer?.querySelectorAll("a[data-page]").forEach(a=>a.classList.toggle("active",a.dataset.page===valid));const titles={home:"Home",market:"Market analysis","connection-page":"MT5 connection",signals:"AI trading signals",history:"Signal history",risk:"Risk planner",strategy:"Strategy workspace",assistant:"Advanced AI research",login:"Log in",signup:"Create account",settings:"Settings"};document.title="GoldTrader AI · "+titles[valid];if(updateHash&&location.hash!=="#"+valid)history.pushState({page:valid},"","#"+valid);closeMenu();window.scrollTo(0,0);if(valid==="market")load();if(valid==="history")loadSignalHistory()}
+function showPage(name,updateHash=true){const valid=["home","market","connection-page","signals","history","risk","strategy","assistant","login","signup","settings"].includes(name)?name:"home";document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+valid));drawer?.querySelectorAll("a[data-page]").forEach(a=>a.classList.toggle("active",a.dataset.page===valid));const titles={home:"Home",market:"Market analysis","connection-page":"MT5 connection",signals:"AI trading signals",history:"Signal history",risk:"Risk planner",strategy:"Strategy workspace",assistant:"Advanced AI research",login:"Log in",signup:"Create account",settings:"Settings"};document.title="GoldTrader AI · "+titles[valid];if(updateHash&&location.hash!=="#"+valid)history.pushState({page:valid},"","#"+valid);closeMenu();window.scrollTo(0,0);if(valid==="market")load();if(valid==="history")loadSignalHistory();if(valid==="connection-page")checkMt5Bridge().catch(()=>{})}
 document.addEventListener("click",event=>{const open=event.target.closest("#menu-open");if(open){event.preventDefault();openMenu();return}if(event.target.closest("#menu-close")||event.target===backdrop){event.preventDefault();closeMenu();return}const link=event.target.closest("a[data-page], a.brand");if(!link)return;event.preventDefault();const page=link.dataset.page||(link.getAttribute("href")||"#home").slice(1)||"home";showPage(page)});
 window.addEventListener("popstate",()=>showPage(location.hash.slice(1),false));
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closeMenu()});
