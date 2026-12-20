@@ -1,23 +1,65 @@
 const API="https://xaus.com/api/v1";let candleFeed=null;let installPrompt=null;const installButton=document.getElementById("install-app");window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;installButton.hidden=false});installButton?.addEventListener("click",async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installButton.hidden=true});window.addEventListener("appinstalled",()=>{installButton.hidden=true;});const $=id=>document.getElementById(id);let points=[],price=null;const drawer=$("nav-drawer"),backdrop=$("nav-backdrop");
+const MT5_BRIDGE_URL="https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/mt5-bridge";
+function mt5BrowserKey(){
+ let key=localStorage.getItem("gt-mt5-app-key");
+ if(!/^[a-f0-9]{64}$/i.test(key||"")){
+  const bytes=crypto.getRandomValues(new Uint8Array(32));
+  key=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+  localStorage.setItem("gt-mt5-app-key",key);
+ }
+ return key;
+}
+async function mt5BridgeRequest(action,extra={}){
+ const response=await fetch(MT5_BRIDGE_URL,{method:"POST",headers:{"Content-Type":"application/json","x-app-key":mt5BrowserKey()},body:JSON.stringify({action,...extra}),cache:"no-store"});
+ const data=await response.json().catch(()=>({status:"invalid_response"}));
+ if(!response.ok)throw new Error(data.message||data.status||("Bridge HTTP "+response.status));
+ return data;
+}
+function renderMt5Device(data){
+ const title=$("bridge-status-title"),detail=$("bridge-status-detail");
+ const marketStatus=$("mt5-market-status");if(marketStatus)marketStatus.textContent=data?.connected?"Connected · read-only":"Not connected";
+ if(!data||!data.connected){if(title)title.textContent=data?.status==="stale"?"MT5 connector offline · stale":"Connector not paired";if(detail)detail.textContent=data?.status==="stale"?"Last heartbeat is older than 45 seconds. Check that MT5 desktop and the EA are running.":"Generate a pairing code, then enter it in the Windows MT5 Expert Advisor.";return}
+ const d=data.device||{};
+ if(title)title.textContent="MT5 connected · Read-only";
+ if(detail)detail.textContent=(d.broker_server||"MT5")+" · Demo connection should be verified in your terminal · Last heartbeat "+new Date(d.last_seen).toLocaleTimeString();
+ const set=(id,value)=>{const el=$(id);if(el)el.textContent=value};
+ set("mt5-balance",d.balance==null?"—":Number(d.balance).toFixed(2)+" "+(d.account_currency||""));
+ set("mt5-equity",d.equity==null?"—":Number(d.equity).toFixed(2)+" "+(d.account_currency||""));
+ set("mt5-quote",d.bid==null||d.ask==null?"—":Number(d.bid).toFixed(2)+" / "+Number(d.ask).toFixed(2));
+ set("mt5-positions",d.open_positions==null?"Not received":String(d.open_positions));
+ set("mt5-candles",Array.isArray(d.candles)?String(d.candles.length)+" received":"Not received");set("mt5-market-status","Connected · read-only");
+}
+async function checkMt5Bridge(){
+ const msg=$("mt5-connector-message");
+ try{const data=await mt5BridgeRequest("status");renderMt5Device(data);if(msg)msg.textContent=data.connected?"Bridge heartbeat received. Account information is read-only.":data.status==="stale"?"The terminal has stopped sending heartbeats. Check MT5 and the EA.":"No paired MT5 terminal found for this browser.";return data}
+ catch(error){if(msg)msg.textContent="Could not reach the bridge backend: "+error.message+". Apply the SQL migration and deploy mt5-bridge first.";throw error}
+}
 function setupMt5ConnectionPage(){
-const broker=$("broker-select"),environment=$("broker-environment"),server=$("broker-server"),configure=$("broker-configure"),reset=$("broker-reset"),brokerMsg=$("broker-message");
-const bridgeCheck=$("mt5-check-bridge"),guide=$("mt5-connector-guide"),bridgeMsg=$("mt5-connector-message");
-if(configure)configure.addEventListener("click",()=>{
-const name=broker.value,env=environment.value,value=server.value.trim();
-if(env!=="Demo"){brokerMsg.textContent="For safety, only demo accounts are enabled during the first integration stage.";return}
-if(!value){brokerMsg.textContent="Enter the exact MT5 demo server name from your broker's account details.";return}
-brokerMsg.textContent=name+" · MT5 · Demo server details look filled in ("+value+"). Broker authentication and live data are not connected yet; the MT5 bridge/backend is still required.";
-$("broker-status-title").textContent="Broker details entered · Not connected";
-$("broker-status-detail").textContent=name+" demo · "+value+" · Waiting for secure MT5 bridge";
-});
-if(reset)reset.addEventListener("click",()=>{server.value="";broker.value="CXM";environment.value="Demo";$("broker-status-title").textContent="Broker not connected";$("broker-status-detail").textContent="No broker data session is active.";brokerMsg.textContent="Details cleared. No account credentials have been saved."});
-if(bridgeCheck)bridgeCheck.addEventListener("click",()=>{bridgeMsg.textContent="No connector endpoint is deployed yet, so a real bridge check cannot run. Next engineering step: deploy the authenticated read-only backend and build the Windows MT5 connector."});
-if(guide)guide.addEventListener("click",()=>{bridgeMsg.textContent="Requirements: a Windows MT5 terminal or Windows VPS, a reviewed read-only Expert Advisor, an HTTPS backend with per-user pairing/authentication, and a demo account. Chrome Desktop mode on Android alone cannot host the connector."});
+ const broker=$("broker-select"),environment=$("broker-environment"),server=$("broker-server"),configure=$("broker-configure"),reset=$("broker-reset"),brokerMsg=$("broker-message");
+ const bridgeCheck=$("mt5-check-bridge"),pair=$("mt5-generate-pairing"),guide=$("mt5-connector-guide"),bridgeMsg=$("mt5-connector-message");
+ if(configure)configure.addEventListener("click",()=>{
+  const name=broker.value,env=environment.value,value=server.value.trim();
+  if(env!=="Demo"){brokerMsg.textContent="For safety, only demo accounts are enabled during the first integration stage.";return}
+  if(!value){brokerMsg.textContent="Enter the exact MT5 demo server name from your broker's account details.";return}
+  brokerMsg.textContent=name+" · MT5 · Demo server selected ("+value+"). This label is not proof of connection; the live bridge status below is authoritative.";
+  $("broker-status-title").textContent="Waiting for MT5 terminal";
+  $("broker-status-detail").textContent=name+" demo · "+value+" · Pair the Windows terminal below";
+ });
+ if(reset)reset.addEventListener("click",()=>{server.value="";broker.value="CXM";environment.value="Demo";$("broker-status-title").textContent="Broker not connected";$("broker-status-detail").textContent="No broker data session is active.";brokerMsg.textContent="Broker label cleared. No broker credentials are stored."});
+ if(pair)pair.addEventListener("click",async()=>{
+  pair.disabled=true;pair.textContent="Generating…";
+  try{const data=await mt5BridgeRequest("create_pairing");$("mt5-pairing-code").textContent=data.pairing_code;$("mt5-pairing-expiry").textContent="Expires in 10 minutes. Use it once in the MT5 EA Inputs.";if(bridgeMsg)bridgeMsg.textContent="Pairing code created. Keep it private and enter it only in your own Windows MT5 terminal."}
+  catch(error){if(bridgeMsg)bridgeMsg.textContent="Pairing service unavailable: "+error.message+". Apply the SQL migration and deploy mt5-bridge before retrying."}
+  finally{pair.disabled=false;pair.textContent="Generate pairing code"}
+ });
+ if(bridgeCheck)bridgeCheck.addEventListener("click",()=>checkMt5Bridge().catch(()=>{}));
+ if(guide)guide.addEventListener("click",()=>{if(bridgeMsg)bridgeMsg.textContent="On Windows MT5: open Tools → Options → Expert Advisors, allow WebRequest for https://szuwxrfwlbzbpmyngqnq.supabase.co, compile GoldTraderAI_ReadOnly.mq5 in MetaEditor, attach it to your gold chart, and enter the pairing code. Do not enable DLL imports."});
+ if(location.hash==="#connection-page")checkMt5Bridge().catch(()=>{});
 }
 setupMt5ConnectionPage();
 function closeMenu(){if(!drawer||!backdrop)return;drawer.classList.remove("open");drawer.setAttribute("aria-hidden","true");backdrop.hidden=true;document.body.classList.remove("nav-open");$("menu-open")?.setAttribute("aria-expanded","false")}
 function openMenu(){if(!drawer||!backdrop)return;drawer.classList.add("open");drawer.setAttribute("aria-hidden","false");backdrop.hidden=false;document.body.classList.add("nav-open");$("menu-open")?.setAttribute("aria-expanded","true")}
-function showPage(name,updateHash=true){const valid=["home","market","connection-page","signals","history","risk","strategy","assistant","login","signup","settings"].includes(name)?name:"home";document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+valid));drawer?.querySelectorAll("a[data-page]").forEach(a=>a.classList.toggle("active",a.dataset.page===valid));const titles={home:"Home",market:"Market analysis","connection-page":"MT5 connection",signals:"AI trading signals",history:"Signal history",risk:"Risk planner",strategy:"Strategy workspace",assistant:"Advanced AI research",login:"Log in",signup:"Create account",settings:"Settings"};document.title="GoldTrader AI · "+titles[valid];if(updateHash&&location.hash!=="#"+valid)history.pushState({page:valid},"","#"+valid);closeMenu();window.scrollTo(0,0);if(valid==="market")load();if(valid==="history")loadSignalHistory()}
+function showPage(name,updateHash=true){const valid=["home","market","connection-page","signals","history","risk","strategy","assistant","login","signup","settings"].includes(name)?name:"home";document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+valid));drawer?.querySelectorAll("a[data-page]").forEach(a=>a.classList.toggle("active",a.dataset.page===valid));const titles={home:"Home",market:"Market analysis","connection-page":"MT5 connection",signals:"AI trading signals",history:"Signal history",risk:"Risk planner",strategy:"Strategy workspace",assistant:"Advanced AI research",login:"Log in",signup:"Create account",settings:"Settings"};document.title="GoldTrader AI · "+titles[valid];if(updateHash&&location.hash!=="#"+valid)history.pushState({page:valid},"","#"+valid);closeMenu();window.scrollTo(0,0);if(valid==="market")load();if(valid==="history")loadSignalHistory();if(valid==="connection-page")checkMt5Bridge().catch(()=>{})}
 document.addEventListener("click",event=>{const open=event.target.closest("#menu-open");if(open){event.preventDefault();openMenu();return}if(event.target.closest("#menu-close")||event.target===backdrop){event.preventDefault();closeMenu();return}const link=event.target.closest("a[data-page], a.brand");if(!link)return;event.preventDefault();const page=link.dataset.page||(link.getAttribute("href")||"#home").slice(1)||"home";showPage(page)});
 window.addEventListener("popstate",()=>showPage(location.hash.slice(1),false));
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closeMenu()});

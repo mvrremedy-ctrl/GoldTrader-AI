@@ -15,7 +15,8 @@ A mobile-friendly XAUUSD (gold) market research prototype, being prepared for a 
 - XAUS spot prices are indicative reference prices, not executable CXM broker quotes.
 - XAUS intraday points are irregularly sampled observations, not genuine OHLC candles. The app must not invent candle open/high/low values or ATR.
 - The current signal is a simple rule-based research output, not a trained AI model and not a proven profitable strategy.
-- There is no CXM / MT5 connection, account connection, order execution, or push-notification service yet.
+- A read-only MT5 bridge source, Supabase Edge Function, and database migration are now scaffolded. They are **not active** until the migration is applied, the function is deployed, and the EA is compiled and paired in Windows MT5.
+- There is no order execution or trade-management endpoint. Keep all live trading disabled.
 - Do not use this prototype as a basis for live trading decisions.
 
 ## Product direction
@@ -26,7 +27,7 @@ The planned business model is Free + Premium:
 
 ## Development milestones
 1. Improve the mobile web experience and make the product's data limitations clear.
-2. Build a secure, testable market-data service and evaluate read-only CXM MT5 demo integration.
+2. Deploy and test the read-only CXM MT5 demo bridge; verify server, symbol, bid/ask, and M5 candles against the broker terminal.
 3. Add validated analysis, backtesting, transparent performance reporting, and user controls.
 4. Build and test the Android app / release bundle (AAB), privacy disclosures, and Google Play listing.
 5. Complete Google Play declarations, closed testing where applicable, and applicable legal/regulatory checks before launch.

@@ -9,3 +9,7 @@ verify_jwt = false
 [functions.check-signals]
 # Publicly reachable endpoint protected by the CRON_SECRET bearer token.
 verify_jwt = false
+
+[functions.mt5-bridge]
+# The bridge validates its own short-lived pairing codes and device bearer tokens.
+verify_jwt = false
