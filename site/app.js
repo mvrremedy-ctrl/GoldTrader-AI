@@ -126,8 +126,8 @@ async function refreshCandleFeed(){
   const device=bridge.device,symbol=String(device.symbol||"");
   if(!/^XAUUSD/i.test(symbol))throw new Error("Connected MT5 symbol is "+(symbol||"unknown")+", not an XAUUSD instrument.");
   const raw=Array.isArray(device.candles)?device.candles:[];
-  const candles=raw.map(c=>({time:new Date(c.time).toISOString(),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),tick_volume:Number(c.tick_volume||0),complete:true}))
-   .filter(c=>Number.isFinite(Date.parse(c.time))&&[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high))
+  const candles=raw.filter(c=>c&&Number.isFinite(Date.parse(c.time))).map(c=>({time:new Date(c.time).toISOString(),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),tick_volume:Number(c.tick_volume||0),complete:true}))
+   .filter(c=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high))
    .sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
   if(candles.length<60)throw new Error("MT5 supplied "+candles.length+" valid completed M5 candles; at least 60 are required.");
   const latest=candles[candles.length-1],age=Date.now()-Date.parse(latest.time);
@@ -351,7 +351,7 @@ try{
 const feedFresh=await refreshCandleFeed(),analysis=analyzeM5Feed(),rows=analysis.rows;
 if(!feedFresh||rows.length<60){const why=!feedFresh?(feedError||"CXM MT5 M5 feed is stale or unavailable."):"Not enough completed MT5 M5 candles."; $("signal").textContent="WAIT";$("signal-reason").textContent=why;$("price").textContent="—";$("ticker-price").textContent="—";$("ticker-state").textContent="MT5 unavailable";$("price-time").textContent="No fresh CXM MT5 quote";$("rsi").textContent="—";$("ema20").textContent="—";$("ema50").textContent="—";$("diag-integrity").textContent=feedFresh?"Insufficient history":"Stale / unavailable";$("diag-readiness").textContent="WAIT";$("diag-summary").textContent=why+" No trade levels generated.";syncSignalPage("WAIT",why);$("connection").textContent="WAIT";$("chart-empty").textContent=why;drawChart([],[],[]);return}
 saveSignalHistory(analysis);
-const last=rows[rows.length-1],q=candleFeed.quote,quotePrice=q&&Number.isFinite(Number(q.bid))?Number(q.bid):Number(last.close);
+const last=rows[rows.length-1],q=candleFeed.quote,quotePrice=q&&Number.isFinite(Number(q.bid))&&Number(q.bid)>0?Number(q.bid):Number(last.close);
 price=quotePrice;$("price").textContent="$"+fmt(price);$("ticker-price").textContent="$"+fmt(price);$("ticker-state").textContent="CXM MT5 · "+(q?.status||"CANDLE CLOSE");$("price-time").textContent="CXM MT5 "+(q?.time||last.time)+" · "+(q?.status||"M5 candle close")+" · read-only feed";
 $("signal").textContent=analysis.signal;$("signal").style.color=analysis.signal==="BUY"?"#55d6a2":analysis.signal==="SELL"?"#ff7884":"#e9c35b";$("signal-reason").textContent=analysis.reason;
 $("rsi").textContent=analysis.rsi.toFixed(1);$("ema20").textContent="$"+fmt(analysis.ema20);$("ema50").textContent="$"+fmt(analysis.ema50);
