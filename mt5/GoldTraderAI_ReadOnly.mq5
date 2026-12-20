@@ -30,7 +30,9 @@ string LoadToken()
    if(handle == INVALID_HANDLE) return "";
    string value = FileReadString(handle);
    FileClose(handle);
-   StringTrimLeft(value);\n   StringTrimRight(value);\n   return value;
+   StringTrimLeft(value);
+   StringTrimRight(value);
+   return value;
 }
 
 void SaveToken(string value)
