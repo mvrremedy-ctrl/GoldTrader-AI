@@ -374,7 +374,7 @@ startSignalPolling();
 load();
 let signalHistoryCache=[];
 function escapeHistoryText(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
-function historyMoney(value){const n=Number(value);return Number.isFinite(n)?"$"+n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";}
+function historyMoney(value){if(value===null||value===undefined||value==="")return "—";const n=Number(value);return Number.isFinite(n)&&n>0?"$"+n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";}
 function renderSignalHistory(){
  const list=$("history-list"),filter=$("history-filter");if(!list)return;
  const mode=filter?.value||"ALL";
@@ -382,7 +382,7 @@ function renderSignalHistory(){
  list.innerHTML=rows.length?rows.map(x=>{
   const side=String(x.signal||"").endsWith("BUY")?"BUY":"SELL",potential=String(x.signal||"").startsWith("POTENTIAL"),date=new Date(x.candle_time||x.created_at);
   const stamp=Number.isNaN(date.getTime())?"Time unavailable":date.toLocaleString();
-  return '<article class="history-card"><div class="history-card-head"><span class="history-badge '+(side==="BUY"?"buy":"sell")+'">'+escapeHistoryText(x.signal)+'</span><time>'+escapeHistoryText(stamp)+'</time></div><div class="history-meta">XAUUSD · '+escapeHistoryText(x.timeframe||"M5")+' · '+(potential?"Potential setup":"Confirmed setup")+'</div><div class="history-levels"><div><small>Entry</small><b>'+historyMoney(x.entry)+'</b></div><div><small>Stop loss</small><b>'+historyMoney(x.sl)+'</b></div><div><small>TP1</small><b>'+historyMoney(x.tp1)+'</b></div><div><small>TP2</small><b>'+historyMoney(x.tp2)+'</b></div><div><small>Risk / reward</small><b>'+(Number.isFinite(Number(x.rr))?"1:"+Number(x.rr).toFixed(2):"—")+'</b></div></div><p class="history-strategy">'+escapeHistoryText(x.strategy||"Strategy not recorded")+'</p><p class="muted history-reason">'+escapeHistoryText(x.reason||"No reason recorded")+'</p></article>';
+  return '<article class="history-card"><div class="history-card-head"><span class="history-badge '+(side==="BUY"?"buy":"sell")+'">'+escapeHistoryText(x.signal)+'</span><time>'+escapeHistoryText(stamp)+'</time></div><div class="history-meta">XAUUSD · '+escapeHistoryText(x.timeframe||"M5")+' · '+(potential?"Potential setup":"Confirmed setup")+'</div><div class="history-levels"><div><small>Entry</small><b>'+historyMoney(x.entry)+'</b></div><div><small>Stop loss</small><b>'+historyMoney(x.sl)+'</b></div><div><small>TP1</small><b>'+historyMoney(x.tp1)+'</b></div><div><small>TP2</small><b>'+historyMoney(x.tp2)+'</b></div><div><small>Risk / reward</small><b>'+(x.rr!==null&&x.rr!==undefined&&x.rr!==""&&Number.isFinite(Number(x.rr))&&Number(x.rr)>0?"1:"+Number(x.rr).toFixed(2):"—")+'</b></div></div><p class="history-strategy">'+escapeHistoryText(x.strategy||"Strategy not recorded")+'</p><p class="muted history-reason">'+escapeHistoryText(x.reason||"No reason recorded")+'</p></article>';
  }).join(""):'<div class="history-empty">No saved signals match this filter.</div>';
 }
 async function loadSignalHistory(){
