@@ -60,7 +60,7 @@ Deno.serve(async(req:Request)=>{
  if(!url||!key||!pushSecret)return Response.json({status:"not_configured"},{status:503,headers:cors});
  try{
   const freshSince=new Date(Date.now()-45000).toISOString();
-  const deviceRes=await fetch(url+"/rest/v1/mt5_bridge_devices?select=broker_server,symbol,bid,ask,candles,last_seen&last_seen=gte."+encodeURIComponent(freshSince)+"&order=last_seen.desc&limit=1",{headers:{apikey:key,Authorization:"Bearer "+key,Accept:"application/json"},signal:AbortSignal.timeout(15000)});
+  const deviceRes=await fetch(url+"/rest/v1/mt5_bridge_devices?select=id,broker_server,symbol,bid,ask,candles,last_seen&last_seen=gte."+encodeURIComponent(freshSince)+"&order=last_seen.desc&limit=1",{headers:{apikey:key,Authorization:"Bearer "+key,Accept:"application/json"},signal:AbortSignal.timeout(15000)});
   if(!deviceRes.ok)return Response.json({status:"mt5_status_error",http_status:deviceRes.status},{status:502,headers:cors});
   const devices=await deviceRes.json(),device=Array.isArray(devices)?devices[0]:null;
   if(!device)return Response.json({status:"wait",reason:"No MT5 bridge heartbeat received in the last 45 seconds. Signal generation is paused.",source:"CXM MT5"},{headers:cors});
@@ -81,8 +81,36 @@ Deno.serve(async(req:Request)=>{
   if(saved.status===409)return Response.json({status:"duplicate_suppressed",event_id:eventId,signal,source:"CXM MT5",broker_symbol:brokerSymbol},{headers:cors});
   if(!saved.ok){console.error("signal event storage failed",saved.status,(await saved.text()).slice(0,250));return Response.json({status:"storage_error"},{status:502,headers:cors});}
   if(!signal.startsWith("CONFIRMED"))return Response.json({status:"potential_saved_no_push",signal,event_id:eventId,reason:result.reason,source:"CXM MT5",broker_symbol:brokerSymbol},{headers:cors});
+  // Auto Trade 1.0: only confirmed setups may enter the queue, and only when
+  // the device's server-side setting is explicitly enabled. Lot size is left
+  // null for the MT5 EA to calculate from live broker contract specifications.
+  let autoTrade={status:"not_queued",reason:"Signal is not eligible for automatic execution."};
+  if(signal.startsWith("CONFIRMED")&&result.sl!==null&&result.tp2!==null){
+    const settingsRes=await fetch(url+"/rest/v1/mt5_autotrade_settings?select=enabled,environment&device_id=eq."+encodeURIComponent(device.id)+"&limit=1",{
+      headers:{apikey:key,Authorization:"Bearer "+key,Accept:"application/json"},signal:AbortSignal.timeout(10000)
+    });
+    if(!settingsRes.ok){
+      autoTrade={status:"queue_check_failed",reason:"Could not verify Auto Trade settings."};
+    }else{
+      const settingsRows=await settingsRes.json(),settings=Array.isArray(settingsRows)?settingsRows[0]:null;
+      if(!settings||settings.enabled!==true||settings.environment!=="DEMO"){
+        autoTrade={status:"paused",reason:"Auto Trade is disabled or not configured for DEMO."};
+      }else{
+        const queued=await fetch(url+"/rest/v1/mt5_trade_commands?on_conflict=device_id,signal_event_id",{
+          method:"POST",
+          headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"resolution=ignore-duplicates,return=representation"},
+          body:JSON.stringify({device_id:device.id,signal_event_id:eventId,symbol:brokerSymbol,side,volume:null,stop_loss:result.sl,take_profit:result.tp2}),
+          signal:AbortSignal.timeout(10000)
+        });
+        const queuedRows=await queued.json().catch(()=>[]);
+        autoTrade=queued.ok
+          ? {status:Array.isArray(queuedRows)&&queuedRows.length?"queued":"duplicate_suppressed",command_id:Array.isArray(queuedRows)&&queuedRows[0]?.id||null}
+          : {status:"queue_error",http_status:queued.status};
+      }
+    }
+  }
   const push=await fetch(url+"/functions/v1/send-push",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+pushSecret},body:JSON.stringify({action:"signal",signal,candleTime:result.candleTime,reason:result.reason,entry:result.entry,sl:result.sl,tp2:result.tp2,brokerSymbol})});
   const pushResult=await push.json().catch(()=>({}));
-  return Response.json({status:"evaluated",signal,event_id:eventId,source:"CXM MT5",broker_symbol:brokerSymbol,push_http_status:push.status,push:pushResult,analysis:result},{headers:cors});
+  return Response.json({status:"evaluated",signal,event_id:eventId,source:"CXM MT5",broker_symbol:brokerSymbol,auto_trade:autoTrade,push_http_status:push.status,push:pushResult,analysis:result},{headers:cors});
  }catch(error){console.error("signal checker error",error instanceof Error?error.message:String(error));return Response.json({status:"checker_error"},{status:500,headers:cors});}
 });
