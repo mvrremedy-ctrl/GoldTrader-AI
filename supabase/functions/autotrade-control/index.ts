@@ -35,9 +35,7 @@ Deno.serve(async req => {
     if (action === "poll") {
       const settings = await db("mt5_autotrade_settings?device_id=eq." + deviceId + "&limit=1");
       if (!settings.length || !settings[0].enabled) return reply({status:"paused", command:null, settings:settings[0] || null});
-      const rows = await db("mt5_trade_commands?device_id=eq." + deviceId + "&status=eq.PENDING&order=created_at.asc&limit=1");
-      if (!rows.length) return reply({status:"idle",command:null,settings:settings[0]});
-      const claimed = await db("mt5_trade_commands?id=eq." + rows[0].id + "&status=eq.PENDING","PATCH",{status:"CLAIMED",claimed_at:new Date().toISOString()});
+      const claimed = await db("rpc/claim_mt5_trade_command","POST",{p_device_id:deviceId});
       return reply(claimed.length ? {status:"command",command:claimed[0],settings:settings[0]} : {status:"idle",command:null,settings:settings[0]});
     }
     if (action === "ack") {
