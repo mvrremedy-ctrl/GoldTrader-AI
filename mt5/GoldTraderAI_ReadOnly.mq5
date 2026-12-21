@@ -9,7 +9,7 @@
 
 input string BridgeUrl = "https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/mt5-bridge";
 input string PairingCode = ""; // Generate in GoldTrader AI, then enter once here
-input string SymbolToSend = "XAUUSD";
+input string SymbolToSend = "XAUUSDs";
 input int HeartbeatSeconds = 15;
 
 string accessToken = "";
