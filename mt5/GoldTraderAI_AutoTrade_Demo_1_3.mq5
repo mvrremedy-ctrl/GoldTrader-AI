@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
-//| GOLDTRADER AI - Auto Trade 1.0 DEMO SAFETY VALIDATOR              |
-//| Demo account only. Dry-run only: this EA NEVER sends orders.       |
+//| GOLDTRADER AI - Auto Trade 1.3 DEMO EXECUTION (LOCKED BY DEFAULT) |
+//| Demo account only. Two explicit switches required for execution.  |
 //+------------------------------------------------------------------+
 #property strict
 #property version "1.30"
@@ -61,9 +61,9 @@ int JsonInt(string s,string key,int fallback)
 }
 void AckOutcome(string id,string outcome,int code,string msg,string ticket="")
 {
- string safe=msg;StringReplace(safe,"\\\"","'");
- string safeTicket=ticket;StringReplace(safeTicket,"\\\"","");
- string body=StringFormat("{\\\"action\\\":\\\"ack\\\",\\\"command_id\\\":\\\"%s\\\",\\\"outcome\\\":\\\"%s\\\",\\\"result_code\\\":%d,\\\"message\\\":\\\"%s\\\",\\\"ticket\\\":\\\"%s\\\"}",id,outcome,code,safe,safeTicket);
+ string safe=msg;StringReplace(safe,"\"","'");
+ string safeTicket=ticket;StringReplace(safeTicket,"\"","");
+ string body=StringFormat("{\"action\":\"ack\",\"command_id\":\"%s\",\"outcome\":\"%s\",\"result_code\":%d,\"message\":\"%s\",\"ticket\":\"%s\"}",id,outcome,code,safe,safeTicket);
  string r;if(PostJson(body,r))Print("AutoTrade acknowledgement: ",r);else Print("AutoTrade acknowledgement failed for ",id);
 }
 void Ack(string id,int code,string msg){AckOutcome(id,"REJECTED",code,msg,"");}
