@@ -260,15 +260,26 @@ bool ExecuteLocalSafetySelfTest()
 
  double buyVolume=0,buyRisk=0,sellVolume=0,sellRisk=0;
  string buyWhy="",sellWhy="";
- bool buyRiskOk=buyDistanceOk&&CalculateRiskVolume(symbol,"BUY",ask,buySL,buyVolume,buyRisk,buyWhy);
- bool sellRiskOk=sellDistanceOk&&CalculateRiskVolume(symbol,"SELL",bid,sellSL,sellVolume,sellRisk,sellWhy);
- Print("SELF-TEST ",(buyRiskOk?"PASS":"FAIL")," | BUY risk sizing | lot=",DoubleToString(buyVolume,3)," risk=",DoubleToString(buyRisk,2)," ",AccountInfoString(ACCOUNT_CURRENCY),(buyRiskOk?"":" | "+buyWhy));
- Print("SELF-TEST ",(sellRiskOk?"PASS":"FAIL")," | SELL risk sizing | lot=",DoubleToString(sellVolume,3)," risk=",DoubleToString(sellRisk,2)," ",AccountInfoString(ACCOUNT_CURRENCY),(sellRiskOk?"":" | "+sellWhy));
+ bool buySizingCalculated=buyDistanceOk&&CalculateRiskVolume(symbol,"BUY",ask,buySL,buyVolume,buyRisk,buyWhy);
+ bool sellSizingCalculated=sellDistanceOk&&CalculateRiskVolume(symbol,"SELL",bid,sellSL,sellVolume,sellRisk,sellWhy);
+ // Refusing a setup because the broker minimum lot exceeds the risk budget is a PASS.
+ bool buyRejectedSafely=buyDistanceOk&&!buySizingCalculated&&StringFind(buyWhy,"Minimum lot is too risky")>=0;
+ bool sellRejectedSafely=sellDistanceOk&&!sellSizingCalculated&&StringFind(sellWhy,"Minimum lot is too risky")>=0;
+ bool buyRiskOk=buySizingCalculated||buyRejectedSafely;
+ bool sellRiskOk=sellSizingCalculated||sellRejectedSafely;
+ if(buySizingCalculated)
+  Print("SELF-TEST PASS | BUY risk sizing | lot=",DoubleToString(buyVolume,3)," risk=",DoubleToString(buyRisk,2)," ",AccountInfoString(ACCOUNT_CURRENCY));
+ else
+  Print("SELF-TEST ",(buyRejectedSafely?"PASS":"FAIL")," | BUY risk-cap enforcement | safely rejected: ",buyWhy);
+ if(sellSizingCalculated)
+  Print("SELF-TEST PASS | SELL risk sizing | lot=",DoubleToString(sellVolume,3)," risk=",DoubleToString(sellRisk,2)," ",AccountInfoString(ACCOUNT_CURRENCY));
+ else
+  Print("SELF-TEST ",(sellRejectedSafely?"PASS":"FAIL")," | SELL risk-cap enforcement | safely rejected: ",sellWhy);
  Print("SELF-TEST RISK DETAIL | account equity=",DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY),2)," ",AccountInfoString(ACCOUNT_CURRENCY),
        " | risk cap=",DoubleToString(riskPercent,2),"% | budget=",DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY)*riskPercent/100.0,2)," ",AccountInfoString(ACCOUNT_CURRENCY),
        " | broker min lot=",DoubleToString(SymbolInfoDouble(symbol,SYMBOL_VOLUME_MIN),4),
        " | lot step=",DoubleToString(SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP),4),
-       " | contract size=",DoubleToString(SymbolInfoDouble(symbol,SYMBOL_TRADE_CONTRACT_SIZE),2));
+       " | contract size=",DoubleToString(SymbolInfoDouble(symbol,SYMBOL_TRADE_CONTRACT_SIZE),2)); 
  if(!buyRiskOk||!sellRiskOk)all=false;
 
  Print("SELF-TEST RESULT: ",(all?"ALL LOCAL CHECKS PASSED":"ONE OR MORE CHECKS FAILED"),". Signal-style M5 ATR/swing test only; no command submitted and no broker order can be placed.");
