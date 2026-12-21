@@ -70,6 +70,7 @@ void Ack(string id,int code,string msg){AckOutcome(id,"REJECTED",code,msg,"");}
 string CommandTag(string id){return "GT"+StringSubstr(id,0,10);}
 bool CommandAlreadyExecuted(string symbol,string tag)
 {
+ if(GlobalVariableCheck("GT_DONE_"+tag))return true;
  for(int i=PositionsTotal()-1;i>=0;i--)
  {
   ulong p=PositionGetTicket(i);if(p==0)continue;
@@ -97,10 +98,13 @@ bool SendDemoMarketOrder(string id,string symbol,string side,double volume,doubl
  if((fm & SYMBOL_FILLING_IOC)==SYMBOL_FILLING_IOC)req.type_filling=ORDER_FILLING_IOC;
  else if((fm & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK)req.type_filling=ORDER_FILLING_FOK;
  else req.type_filling=ORDER_FILLING_RETURN;
+ MqlTradeCheckResult check={};
+ ResetLastError();
+ if(!OrderCheck(req,check)){why=StringFormat("OrderCheck failed. LastError=%d; retcode=%u; %s",GetLastError(),check.retcode,check.comment);return false;}
  ResetLastError();
  if(!OrderSend(req,res)){why=StringFormat("OrderSend failed. LastError=%d; retcode=%u",GetLastError(),res.retcode);return false;}
  if(res.retcode==TRADE_RETCODE_DONE||res.retcode==TRADE_RETCODE_DONE_PARTIAL||res.retcode==TRADE_RETCODE_PLACED)
- {ticket=(res.deal>0?res.deal:res.order);return true;}
+ {ticket=(res.deal>0?res.deal:res.order);GlobalVariableSet("GT_DONE_"+tag,(double)TimeCurrent());return true;}
  why=StringFormat("Broker rejected order. Retcode=%u; %s",res.retcode,res.comment);return false;
 }
 int CountAllPositions()
