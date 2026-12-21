@@ -117,7 +117,7 @@ bool RefreshSettings(string response)
  riskPercent=rp;dailyLossPercent=dp;maxOpenPositions=mp;maxSpreadPoints=sp;
  return true;
 }
-bool RunLocalSafetySelfTest()
+bool ExecuteLocalSafetySelfTest()
 {
  string symbol=SymbolAllowed;
  if(!SymbolSelect(symbol,true)){Print("SELF-TEST FAIL | allowed symbol unavailable.");return false;}
@@ -225,7 +225,7 @@ int OnInit()
  EventSetTimer(MathMax(5,PollSeconds));
  Print("AutoTrade 1.1 SAFETY DRY RUN started. Account=",AccountInfoInteger(ACCOUNT_LOGIN),
        " Server=",AccountInfoString(ACCOUNT_SERVER),". NO ORDERS CAN BE PLACED.");
- if(RunLocalSafetySelfTest)RunLocalSafetySelfTest();
+ if(RunLocalSafetySelfTest)ExecuteLocalSafetySelfTest();
  PollQueue();return INIT_SUCCEEDED;
 }
 void OnTimer(){PollQueue();}
