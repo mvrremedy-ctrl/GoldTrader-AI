@@ -77,9 +77,40 @@ string DayKey()
 }
 double DayStartEquity()
 {
+ // Keep the daily loss baseline consistent when a demo deposit/withdrawal
+ // changes ACCOUNT_BALANCE during the same broker-server day.
  string key=DayKey();
- if(!GlobalVariableCheck(key))GlobalVariableSet(key,AccountInfoDouble(ACCOUNT_EQUITY));
- return GlobalVariableGet(key);
+ string balanceKey=key+"_BAL";
+ double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+ double balance=AccountInfoDouble(ACCOUNT_BALANCE);
+
+ if(!GlobalVariableCheck(key)||!GlobalVariableCheck(balanceKey))
+ {
+  GlobalVariableSet(key,equity);
+  GlobalVariableSet(balanceKey,balance);
+  Print("AutoTrade daily baseline initialized. Equity=",DoubleToString(equity,2),
+        " ",AccountInfoString(ACCOUNT_CURRENCY),
+        "; balance=",DoubleToString(balance,2)," ",AccountInfoString(ACCOUNT_CURRENCY));
+  return equity;
+ }
+
+ double baseline=GlobalVariableGet(key);
+ double previousBalance=GlobalVariableGet(balanceKey);
+ double balanceChange=balance-previousBalance;
+
+ // Adjust the baseline by the external cash movement, not by current equity.
+ // This prevents a demo deposit from being counted as trading profit/loss.
+ if(MathAbs(balanceChange)>0.01)
+ {
+  baseline+=balanceChange;
+  GlobalVariableSet(key,baseline);
+  GlobalVariableSet(balanceKey,balance);
+  Print("AutoTrade daily baseline adjusted for balance change: ",
+        DoubleToString(balanceChange,2)," ",AccountInfoString(ACCOUNT_CURRENCY),
+        "; adjusted baseline=",DoubleToString(baseline,2)," ",
+        AccountInfoString(ACCOUNT_CURRENCY));
+ }
+ return baseline;
 }
 bool CalculateRiskVolume(string symbol,string side,double entry,double sl,double &volume,double &riskMoney,string &why)
 {
