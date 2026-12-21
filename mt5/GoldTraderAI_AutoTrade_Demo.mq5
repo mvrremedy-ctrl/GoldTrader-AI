@@ -11,6 +11,7 @@ input string SymbolAllowed="XAUUSDs";
 input string AllowedDemoServer="CXMDirect-Demo";
 input int PollSeconds=5;
 input bool DryRunOnly=true;
+input bool RunLocalSafetySelfTest=true;
 input int MaxDeviationPoints=30;
 
 string accessToken="";
@@ -116,6 +117,52 @@ bool RefreshSettings(string response)
  riskPercent=rp;dailyLossPercent=dp;maxOpenPositions=mp;maxSpreadPoints=sp;
  return true;
 }
+bool RunLocalSafetySelfTest()
+{
+ string symbol=SymbolAllowed;
+ if(!SymbolSelect(symbol,true)){Print("SELF-TEST FAIL | allowed symbol unavailable.");return false;}
+ double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
+ double bid=SymbolInfoDouble(symbol,SYMBOL_BID),ask=SymbolInfoDouble(symbol,SYMBOL_ASK);
+ if(point<=0||bid<=0||ask<bid||ask<=0){Print("SELF-TEST FAIL | valid bid/ask quote unavailable.");return false;}
+ bool all=true;
+ double spread=(ask-bid)/point;
+ bool spreadOk=(spread<=maxSpreadPoints);
+ Print("SELF-TEST ",(spreadOk?"PASS":"FAIL")," | spread limit | current=",DoubleToString(spread,1)," points; max=",maxSpreadPoints);
+ if(!spreadOk)all=false;
+
+ int positions=CountAllPositions();
+ bool positionsOk=(positions<maxOpenPositions);
+ Print("SELF-TEST ",(positionsOk?"PASS":"FAIL")," | open-position limit | current=",positions,"; max=",maxOpenPositions);
+ if(!positionsOk)all=false;
+
+ double startEquity=DayStartEquity(),equity=AccountInfoDouble(ACCOUNT_EQUITY);
+ double drawdown=(startEquity>0?(startEquity-equity)/startEquity*100.0:999.0);
+ bool dailyOk=(startEquity>0&&equity>0&&drawdown<dailyLossPercent);
+ Print("SELF-TEST ",(dailyOk?"PASS":"FAIL")," | daily equity-loss limit | drawdown=",DoubleToString(drawdown,2),"%; max=",DoubleToString(dailyLossPercent,2),"%");
+ if(!dailyOk)all=false;
+
+ int stops=(int)SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL);
+ int freeze=(int)SymbolInfoInteger(symbol,SYMBOL_TRADE_FREEZE_LEVEL);
+ double distance=MathMax(MathMax(stops,freeze)+100.0,1000.0)*point;
+ double buySL=NormalizeDouble(ask-distance,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
+ double sellSL=NormalizeDouble(bid+distance,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
+ bool buyDistanceOk=(buySL>0&&ask-buySL>MathMax(stops,freeze)*point);
+ bool sellDistanceOk=(sellSL>bid&&sellSL-bid>MathMax(stops,freeze)*point);
+ Print("SELF-TEST ",(buyDistanceOk&&sellDistanceOk?"PASS":"FAIL")," | broker stop/freeze distance | stops=",stops," points; freeze=",freeze," points");
+ if(!buyDistanceOk||!sellDistanceOk)all=false;
+
+ double buyVolume=0,buyRisk=0,sellVolume=0,sellRisk=0;
+ string buyWhy="",sellWhy="";
+ bool buyRiskOk=CalculateRiskVolume(symbol,"BUY",ask,buySL,buyVolume,buyRisk,buyWhy);
+ bool sellRiskOk=CalculateRiskVolume(symbol,"SELL",bid,sellSL,sellVolume,sellRisk,sellWhy);
+ Print("SELF-TEST ",(buyRiskOk?"PASS":"FAIL")," | BUY risk sizing | lot=",DoubleToString(buyVolume,3)," risk=",DoubleToString(buyRisk,2)," ",AccountInfoString(ACCOUNT_CURRENCY),(buyRiskOk?"":" | "+buyWhy));
+ Print("SELF-TEST ",(sellRiskOk?"PASS":"FAIL")," | SELL risk sizing | lot=",DoubleToString(sellVolume,3)," risk=",DoubleToString(sellRisk,2)," ",AccountInfoString(ACCOUNT_CURRENCY),(sellRiskOk?"":" | "+sellWhy));
+ if(!buyRiskOk||!sellRiskOk)all=false;
+
+ Print("SELF-TEST RESULT: ",(all?"ALL LOCAL CHECKS PASSED":"ONE OR MORE CHECKS FAILED"),". Synthetic prices only; no command submitted and no broker order can be placed.");
+ return all;
+}
+
 void PollQueue()
 {
  if(!TerminalInfoInteger(TERMINAL_CONNECTED))return;
@@ -176,8 +223,9 @@ int OnInit()
  if(StringLen(accessToken)!=64){Print("AutoTrade bridge token missing/invalid in terminal MQL5/Files folder: ",tokenFile);return INIT_FAILED;}
  if(!DryRunOnly){Print("AutoTrade refuses startup: dry-run only. Keep DryRunOnly=true.");return INIT_PARAMETERS_INCORRECT;}
  EventSetTimer(MathMax(5,PollSeconds));
- Print("AutoTrade 1.0 SAFETY DRY RUN started. Account=",AccountInfoInteger(ACCOUNT_LOGIN),
+ Print("AutoTrade 1.1 SAFETY DRY RUN started. Account=",AccountInfoInteger(ACCOUNT_LOGIN),
        " Server=",AccountInfoString(ACCOUNT_SERVER),". NO ORDERS CAN BE PLACED.");
+ if(RunLocalSafetySelfTest)RunLocalSafetySelfTest();
  PollQueue();return INIT_SUCCEEDED;
 }
 void OnTimer(){PollQueue();}
