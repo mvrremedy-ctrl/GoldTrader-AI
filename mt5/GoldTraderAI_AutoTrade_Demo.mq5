@@ -3,7 +3,7 @@
 //| Demo account only. Dry-run only: this EA NEVER sends orders.       |
 //+------------------------------------------------------------------+
 #property strict
-#property version "1.10"
+#property version "1.20"
 #property description "Auto Trade demo safety validator; no broker order execution"
 
 input string ControlUrl="https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/autotrade-control";
@@ -117,6 +117,31 @@ bool RefreshSettings(string response)
  riskPercent=rp;dailyLossPercent=dp;maxOpenPositions=mp;maxSpreadPoints=sp;
  return true;
 }
+bool GetSignalStyleTestStops(string symbol,double &entry,double &buySL,double &sellSL,string &why)
+{
+ MqlRates rates[];
+ ArraySetAsSeries(rates,true);
+ int copied=CopyRates(symbol,PERIOD_M5,1,20,rates);
+ if(copied<14){why="Need at least 14 completed M5 candles for realistic stop test.";return false;}
+ int atrHandle=iATR(symbol,PERIOD_M5,14);
+ if(atrHandle==INVALID_HANDLE){why="Could not create M5 ATR(14) handle.";return false;}
+ double atrBuffer[];
+ ArraySetAsSeries(atrBuffer,true);
+ int got=CopyBuffer(atrHandle,0,1,1,atrBuffer);
+ IndicatorRelease(atrHandle);
+ if(got!=1||atrBuffer[0]<=0){why="Could not read completed-candle ATR(14).";return false;}
+ double swingLow=rates[0].low,swingHigh=rates[0].high;
+ for(int i=1;i<7;i++){swingLow=MathMin(swingLow,rates[i].low);swingHigh=MathMax(swingHigh,rates[i].high);}
+ entry=rates[0].close;
+ double atr=atrBuffer[0];
+ double buyDistance=MathMax(atr*1.25,MathAbs(entry-swingLow)+atr*0.15);
+ double sellDistance=MathMax(atr*1.25,MathAbs(swingHigh-entry)+atr*0.15);
+ int digits=(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS);
+ buySL=NormalizeDouble(entry-buyDistance,digits);
+ sellSL=NormalizeDouble(entry+sellDistance,digits);
+ return true;
+}
+
 bool ExecuteLocalSafetySelfTest()
 {
  string symbol=SymbolAllowed;
@@ -141,25 +166,25 @@ bool ExecuteLocalSafetySelfTest()
  Print("SELF-TEST ",(dailyOk?"PASS":"FAIL")," | daily equity-loss limit | drawdown=",DoubleToString(drawdown,2),"%; max=",DoubleToString(dailyLossPercent,2),"%");
  if(!dailyOk)all=false;
 
+ double signalEntry=0,buySL=0,sellSL=0;string stopWhy="";
+ bool stopsLoaded=GetSignalStyleTestStops(symbol,signalEntry,buySL,sellSL,stopWhy);
  int stops=(int)SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL);
  int freeze=(int)SymbolInfoInteger(symbol,SYMBOL_TRADE_FREEZE_LEVEL);
- double distance=MathMax(MathMax(stops,freeze)+100.0,1000.0)*point;
- double buySL=NormalizeDouble(ask-distance,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
- double sellSL=NormalizeDouble(bid+distance,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
- bool buyDistanceOk=(buySL>0&&ask-buySL>MathMax(stops,freeze)*point);
- bool sellDistanceOk=(sellSL>bid&&sellSL-bid>MathMax(stops,freeze)*point);
- Print("SELF-TEST ",(buyDistanceOk&&sellDistanceOk?"PASS":"FAIL")," | broker stop/freeze distance | stops=",stops," points; freeze=",freeze," points");
+ double minStopDistance=MathMax(stops,freeze)*point;
+ bool buyDistanceOk=stopsLoaded&&buySL>0&&ask>buySL&&ask-buySL>minStopDistance;
+ bool sellDistanceOk=stopsLoaded&&sellSL>bid&&sellSL-bid>minStopDistance;
+ Print("SELF-TEST ",(buyDistanceOk&&sellDistanceOk?"PASS":"FAIL")," | signal-style M5 ATR/swing stop distance | ",(stopsLoaded?"entry="+DoubleToString(signalEntry,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS))+"; BUY SL="+DoubleToString(buySL,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS))+"; SELL SL="+DoubleToString(sellSL,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS)):"unavailable: "+stopWhy)," | broker stops=",stops,"; freeze=",freeze," points");
  if(!buyDistanceOk||!sellDistanceOk)all=false;
 
  double buyVolume=0,buyRisk=0,sellVolume=0,sellRisk=0;
  string buyWhy="",sellWhy="";
- bool buyRiskOk=CalculateRiskVolume(symbol,"BUY",ask,buySL,buyVolume,buyRisk,buyWhy);
- bool sellRiskOk=CalculateRiskVolume(symbol,"SELL",bid,sellSL,sellVolume,sellRisk,sellWhy);
+ bool buyRiskOk=buyDistanceOk&&CalculateRiskVolume(symbol,"BUY",ask,buySL,buyVolume,buyRisk,buyWhy);
+ bool sellRiskOk=sellDistanceOk&&CalculateRiskVolume(symbol,"SELL",bid,sellSL,sellVolume,sellRisk,sellWhy);
  Print("SELF-TEST ",(buyRiskOk?"PASS":"FAIL")," | BUY risk sizing | lot=",DoubleToString(buyVolume,3)," risk=",DoubleToString(buyRisk,2)," ",AccountInfoString(ACCOUNT_CURRENCY),(buyRiskOk?"":" | "+buyWhy));
  Print("SELF-TEST ",(sellRiskOk?"PASS":"FAIL")," | SELL risk sizing | lot=",DoubleToString(sellVolume,3)," risk=",DoubleToString(sellRisk,2)," ",AccountInfoString(ACCOUNT_CURRENCY),(sellRiskOk?"":" | "+sellWhy));
  if(!buyRiskOk||!sellRiskOk)all=false;
 
- Print("SELF-TEST RESULT: ",(all?"ALL LOCAL CHECKS PASSED":"ONE OR MORE CHECKS FAILED"),". Synthetic prices only; no command submitted and no broker order can be placed.");
+ Print("SELF-TEST RESULT: ",(all?"ALL LOCAL CHECKS PASSED":"ONE OR MORE CHECKS FAILED"),". Signal-style M5 ATR/swing test only; no command submitted and no broker order can be placed.");
  return all;
 }
 
@@ -223,7 +248,7 @@ int OnInit()
  if(StringLen(accessToken)!=64){Print("AutoTrade bridge token missing/invalid in terminal MQL5/Files folder: ",tokenFile);return INIT_FAILED;}
  if(!DryRunOnly){Print("AutoTrade refuses startup: dry-run only. Keep DryRunOnly=true.");return INIT_PARAMETERS_INCORRECT;}
  EventSetTimer(MathMax(5,PollSeconds));
- Print("AutoTrade 1.1 SAFETY DRY RUN started. Account=",AccountInfoInteger(ACCOUNT_LOGIN),
+ Print("AutoTrade 1.2 REALISTIC RISK DRY RUN started. Account=",AccountInfoInteger(ACCOUNT_LOGIN),
        " Server=",AccountInfoString(ACCOUNT_SERVER),". NO ORDERS CAN BE PLACED.");
  if(RunLocalSafetySelfTest)ExecuteLocalSafetySelfTest();
  PollQueue();return INIT_SUCCEEDED;
