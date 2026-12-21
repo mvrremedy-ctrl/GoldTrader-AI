@@ -1,19 +1,26 @@
 //+------------------------------------------------------------------+
-//| GOLDTRADER AI - Auto Trade 1.0 DEMO DRY-RUN                       |
-//| Receives and validates commands. NEVER places broker orders.      |
+//| GOLDTRADER AI - Auto Trade 1.0 DEMO SAFETY VALIDATOR              |
+//| Demo account only. Dry-run only: this EA NEVER sends orders.       |
 //+------------------------------------------------------------------+
 #property strict
-#property version "1.01"
-#property description "Auto Trade demo dry-run queue validator; no order execution"
+#property version "1.10"
+#property description "Auto Trade demo safety validator; no broker order execution"
 
 input string ControlUrl="https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/autotrade-control";
 input string SymbolAllowed="XAUUSDs";
+input string AllowedDemoServer="CXMDirect-Demo";
 input int PollSeconds=5;
 input bool DryRunOnly=true;
+input int MaxDeviationPoints=30;
 
 string accessToken="";
 string tokenFile="GoldTraderAI_bridge_token.txt";
 datetime lastLog=0;
+double riskPercent=0.5;
+double dailyLossPercent=2.0;
+int maxOpenPositions=1;
+int maxSpreadPoints=80;
+long magicNumber=6212101;
 
 string LoadToken()
 {
@@ -42,23 +49,89 @@ string JsonString(string s,string key)
 double JsonNumber(string s,string key,double fallback=0)
 {
  string m="\""+key+"\":";int p=StringFind(s,m);if(p<0)return fallback;p+=StringLen(m);
- while(p<StringLen(s)&&StringGetCharacter(s,p)==' ')p++;
+ while(p<StringLen(s)&&(StringGetCharacter(s,p)==' '||StringGetCharacter(s,p)=='\t'))p++;
  int e=p;while(e<StringLen(s)){ushort c=StringGetCharacter(s,e);if((c>='0'&&c<='9')||c=='-'||c=='.')e++;else break;}
  if(e==p)return fallback;return StringToDouble(StringSubstr(s,p,e-p));
 }
+int JsonInt(string s,string key,int fallback)
+{
+ return (int)JsonNumber(s,key,(double)fallback);
+}
 void Ack(string id,int code,string msg)
 {
- string body=StringFormat("{\"action\":\"ack\",\"command_id\":\"%s\",\"outcome\":\"REJECTED\",\"result_code\":%d,\"message\":\"%s\",\"ticket\":\"\"}",id,code,msg);
+ string safe=msg;StringReplace(safe,"\"","'");
+ string body=StringFormat("{\"action\":\"ack\",\"command_id\":\"%s\",\"outcome\":\"REJECTED\",\"result_code\":%d,\"message\":\"%s\",\"ticket\":\"\"}",id,code,safe);
  string r;if(PostJson(body,r))Print("AutoTrade acknowledgement: ",r);else Print("AutoTrade acknowledgement failed for ",id);
+}
+int CountAllPositions()
+{
+ int count=0;
+ for(int i=PositionsTotal()-1;i>=0;i--){ulong ticket=PositionGetTicket(i);if(ticket>0)count++;}
+ return count;
+}
+string DayKey()
+{
+ MqlDateTime t;TimeToStruct(TimeTradeServer(),t);
+ return StringFormat("GT1_DAY_%I64d_%04d%02d%02d",(long)AccountInfoInteger(ACCOUNT_LOGIN),t.year,t.mon,t.day);
+}
+double DayStartEquity()
+{
+ string key=DayKey();
+ if(!GlobalVariableCheck(key))GlobalVariableSet(key,AccountInfoDouble(ACCOUNT_EQUITY));
+ return GlobalVariableGet(key);
+}
+bool CalculateRiskVolume(string symbol,string side,double entry,double sl,double &volume,double &riskMoney,string &why)
+{
+ double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+ if(equity<=0){why="Account equity unavailable.";return false;}
+ riskMoney=equity*riskPercent/100.0;
+ ENUM_ORDER_TYPE type=(side=="BUY"?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
+ double pnl=0;
+ if(!OrderCalcProfit(type,symbol,1.0,entry,sl,pnl)){why="OrderCalcProfit failed; cannot calculate risk.";return false;}
+ double lossPerLot=MathAbs(pnl);
+ if(lossPerLot<=0){why="Calculated stop-loss risk is invalid.";return false;}
+ double raw=riskMoney/lossPerLot;
+ double vmin=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MIN);
+ double vmax=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MAX);
+ double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+ if(step<=0||vmin<=0||vmax<vmin){why="Broker volume specifications unavailable.";return false;}
+ double candidate=MathFloor(raw/step+1e-9)*step;
+ int vd=2;if(step<0.01)vd=3;if(step<0.001)vd=4;
+ candidate=NormalizeDouble(candidate,vd);
+ if(candidate<vmin){why=StringFormat("Minimum broker lot %.4f exceeds %.2f%% risk budget.",vmin,riskPercent);return false;}
+ volume=MathMin(candidate,vmax);
+ double actual=0;
+ if(!OrderCalcProfit(type,symbol,volume,entry,sl,actual)){why="Final risk calculation failed.";return false;}
+ if(MathAbs(actual)>riskMoney+0.01){why="Rounded lot size exceeds risk budget.";return false;}
+ riskMoney=MathAbs(actual);
+ return true;
+}
+bool RefreshSettings(string response)
+{
+ double rp=JsonNumber(response,"max_risk_percent",0.5);
+ double dp=JsonNumber(response,"max_daily_loss_percent",2.0);
+ int mp=JsonInt(response,"max_open_positions",1);
+ int sp=JsonInt(response,"max_spread_points",80);
+ if(rp<=0||rp>1||dp<=0||dp>3||mp<1||mp>2||sp<1||sp>500)return false;
+ riskPercent=rp;dailyLossPercent=dp;maxOpenPositions=mp;maxSpreadPoints=sp;
+ return true;
 }
 void PollQueue()
 {
  if(!TerminalInfoInteger(TERMINAL_CONNECTED))return;
- if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO){if(TimeCurrent()-lastLog>60){Print("AutoTrade BLOCKED: DEMO account required.");lastLog=TimeCurrent();}return;}
+ if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)return;
+ if(AccountInfoString(ACCOUNT_SERVER)!=AllowedDemoServer){
+  if(TimeCurrent()-lastLog>60){Print("AutoTrade BLOCKED: server mismatch. Expected ",AllowedDemoServer,"; current ",AccountInfoString(ACCOUNT_SERVER));lastLog=TimeCurrent();}
+  return;
+ }
  string r;if(!PostJson("{\"action\":\"poll\"}",r))return;
  string status=JsonString(r,"status");
- if(status=="paused"||status=="idle"){if(TimeCurrent()-lastLog>60){Print("AutoTrade connected; queue ",status,". No order action.");lastLog=TimeCurrent();}return;}
+ if(status=="paused"||status=="idle"){
+  if(TimeCurrent()-lastLog>60){Print("AutoTrade connected; queue ",status,". No order action.");lastLog=TimeCurrent();}
+  return;
+ }
  if(status!="command"){Print("AutoTrade unexpected poll response: ",r);return;}
+ if(!RefreshSettings(r)){Print("AutoTrade BLOCKED: invalid risk settings in server response.");return;}
  string id=JsonString(r,"id"),symbol=JsonString(r,"symbol"),side=JsonString(r,"side");
  double sl=JsonNumber(r,"stop_loss"),tp=JsonNumber(r,"take_profit");
  if(id==""){Print("AutoTrade: command id missing; response: ",r);return;}
@@ -66,30 +139,47 @@ void PollQueue()
  if(side!="BUY"&&side!="SELL"){Ack(id,1003,"Invalid trade direction.");return;}
  if(sl<=0||tp<=0){Ack(id,1004,"Stop loss and take profit are required.");return;}
  int digits=(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS);
+ double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
  double bid=SymbolInfoDouble(symbol,SYMBOL_BID),ask=SymbolInfoDouble(symbol,SYMBOL_ASK);
- if(bid<=0||ask<=0||ask<bid){Ack(id,1005,"Broker quote unavailable or invalid.");return;}
+ if(bid<=0||ask<=0||ask<bid||point<=0){Ack(id,1005,"Broker quote unavailable or invalid.");return;}
  if(side=="BUY"&&!(sl<ask&&tp>ask)){Ack(id,1006,"BUY stop loss or take profit is on the wrong side.");return;}
  if(side=="SELL"&&!(sl>bid&&tp<bid)){Ack(id,1007,"SELL stop loss or take profit is on the wrong side.");return;}
- Print("AutoTrade DRY RUN VALIDATED | ",id," | ",side," ",symbol,
-       " | SL=",DoubleToString(sl,digits)," | TP=",DoubleToString(tp,digits),
-       " | server=",AccountInfoString(ACCOUNT_SERVER),
-       " | login=",AccountInfoInteger(ACCOUNT_LOGIN),
-       " | bid=",DoubleToString(bid,digits)," | ask=",DoubleToString(ask,digits));
- if(DryRunOnly){Ack(id,1100,"DRY_RUN_ONLY: validated successfully; no broker order was sent.");return;}
- Ack(id,1101,"Execution is disabled in this build.");
+ double spread=(ask-bid)/point;
+ if(spread>maxSpreadPoints){Ack(id,1010,"Spread exceeds configured maximum.");return;}
+ if(CountAllPositions()>=maxOpenPositions){Ack(id,1011,"Maximum open-position limit reached.");return;}
+ double startEquity=DayStartEquity(),equity=AccountInfoDouble(ACCOUNT_EQUITY);
+ if(startEquity<=0||equity<=0||equity<=startEquity*(1.0-dailyLossPercent/100.0)){
+  Ack(id,1012,"Daily equity-loss limit reached; trading locked for today.");return;
+ }
+ int stops=(int)SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL);
+ int freeze=(int)SymbolInfoInteger(symbol,SYMBOL_TRADE_FREEZE_LEVEL);
+ double minDistance=MathMax(stops,freeze)*point;
+ if(side=="BUY"&&(ask-sl<minDistance||tp-ask<minDistance)){Ack(id,1013,"BUY SL/TP violates broker stop or freeze distance.");return;}
+ if(side=="SELL"&&(sl-bid<minDistance||bid-tp<minDistance)){Ack(id,1014,"SELL SL/TP violates broker stop or freeze distance.");return;}
+ double volume=0,riskMoney=0;string why="";
+ if(!CalculateRiskVolume(symbol,side,(side=="BUY"?ask:bid),sl,volume,riskMoney,why)){Ack(id,1015,why);return;}
+ Print("AutoTrade DRY RUN SAFETY PASS | ",id," | ",side," ",symbol,
+       " | estimated lot=",DoubleToString(volume,3),
+       " | risk=",DoubleToString(riskMoney,2)," ",AccountInfoString(ACCOUNT_CURRENCY),
+       " (",DoubleToString(riskPercent,2),"%) | spread=",DoubleToString(spread,1),
+       " points | open positions=",CountAllPositions(),
+       " | daily equity drawdown=",DoubleToString((startEquity-equity)/startEquity*100.0,2),"%",
+       " | SL=",DoubleToString(sl,digits)," | TP=",DoubleToString(tp,digits));
+ Ack(id,1100,"DRY_RUN_ONLY: all safety checks passed; calculated size only; no broker order was sent.");
 }
 int OnInit()
 {
  if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO){Print("AutoTrade initialization blocked: DEMO account only.");return INIT_FAILED;}
+ if(AccountInfoString(ACCOUNT_SERVER)!=AllowedDemoServer){Print("AutoTrade initialization blocked: unexpected server ",AccountInfoString(ACCOUNT_SERVER));return INIT_FAILED;}
  if(!SymbolSelect(SymbolAllowed,true)){Print("AutoTrade symbol unavailable: ",SymbolAllowed);return INIT_FAILED;}
  accessToken=LoadToken();
  if(StringLen(accessToken)!=64){Print("AutoTrade bridge token missing/invalid in terminal MQL5/Files folder: ",tokenFile);return INIT_FAILED;}
- if(!DryRunOnly){Print("AutoTrade refuses startup: this source is dry-run only. Keep DryRunOnly=true.");return INIT_PARAMETERS_INCORRECT;}
+ if(!DryRunOnly){Print("AutoTrade refuses startup: dry-run only. Keep DryRunOnly=true.");return INIT_PARAMETERS_INCORRECT;}
  EventSetTimer(MathMax(5,PollSeconds));
- Print("AutoTrade 1.0 DRY RUN started. Account=",AccountInfoInteger(ACCOUNT_LOGIN),
+ Print("AutoTrade 1.0 SAFETY DRY RUN started. Account=",AccountInfoInteger(ACCOUNT_LOGIN),
        " Server=",AccountInfoString(ACCOUNT_SERVER),". NO ORDERS CAN BE PLACED.");
  PollQueue();return INIT_SUCCEEDED;
 }
 void OnTimer(){PollQueue();}
-void OnDeinit(const int reason){EventKillTimer();Print("AutoTrade dry-run stopped.");}
+void OnDeinit(const int reason){EventKillTimer();Print("AutoTrade safety dry-run stopped.");}
 //+------------------------------------------------------------------+
