@@ -117,7 +117,7 @@ Deno.serve(async (request: Request) => {
     if (action === "status") {
       const appKey = request.headers.get("x-app-key") || "";
       if (!validKey(appKey)) return json({ status: "invalid_app_key" }, 400);
-      const rows = await db("mt5_bridge_devices?select=id,broker_server,account_login,account_currency,balance,equity,free_margin,open_positions,symbol,bid,ask,candles,h1_candles,h4_candles,d1_candles,last_seen&app_key_hash=eq." + await sha256(appKey) + "&order=last_seen.desc&limit=1");
+      const rows = await db("mt5_bridge_devices?select=id,broker_server,account_login,account_currency,balance,equity,free_margin,open_positions,symbol,bid,ask,candles,last_seen&app_key_hash=eq." + await sha256(appKey) + "&order=last_seen.desc&limit=1");
       if (!rows.length) return json({ status: "not_paired", connected: false });
       const device = rows[0];
       const age = Date.now() - Date.parse(device.last_seen || "");
