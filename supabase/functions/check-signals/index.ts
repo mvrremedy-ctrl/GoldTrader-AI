@@ -31,7 +31,7 @@ function evaluate(rows:any[], h1Rows:any[]=[], h4Rows:any[]=[], d1Rows:any[]=[])
  votes.push(...advanced.votes);
  const buys=votes.filter(x=>x.side==="BUY"),sells=votes.filter(x=>x.side==="SELL");
  const side=buys.length>sells.length?"BUY":sells.length>buys.length?"SELL":null;
- if(!side)return {signal:"WAIT",reason:"No directional agreement between strategy checks.",votes};
+ if(!side)return {signal:"WAIT",reason:"No directional agreement between strategy checks.",votes,advanced:{volatility:advanced.volatility,zones:advanced.zones,levels:advanced.levels,patterns:advanced.patterns}};
  const selected=side==="BUY"?buys:sells;
  const families=new Set(selected.map(x=>x.family));
  const h1Close=h1Rows.map(x=>Number(x.close)),h4Close=h4Rows.map(x=>Number(x.close));
