@@ -147,6 +147,13 @@ function goldenZone(c:Candle[], atr:number):StrategyVote|null {
 function smc(c:Candle[], atr:number) {
   const out:StrategyVote[]=[];const i=c.length-1,bar=c[i],prev=c.slice(-21,-1);
   if(prev.length<10)return out;
+  const swingHighs=pivots(c,"high"),swingLows=pivots(c,"low");
+  if(swingHighs.length>=2&&swingLows.length>=2){
+    const h0=c[swingHighs[swingHighs.length-2]].high,h1=c[swingHighs[swingHighs.length-1]].high;
+    const l0=c[swingLows[swingLows.length-2]].low,l1=c[swingLows[swingLows.length-1]].low;
+    if(h1<h0&&l1<l0&&bar.close>h1&&bar.close>bar.open)out.push({side:"BUY",name:"Bullish CHoCH",family:"smc"});
+    if(h1>h0&&l1>l0&&bar.close<l1&&bar.close<bar.open)out.push({side:"SELL",name:"Bearish CHoCH",family:"smc"});
+  }
   const ph=Math.max(...prev.map(x=>x.high)),pl=Math.min(...prev.map(x=>x.low));
   const body=Math.abs(bar.close-bar.open),range=Math.max(bar.high-bar.low,1e-9);
   const displacement=body>=atr*1.2&&body/range>=.65;
@@ -201,8 +208,9 @@ export function evaluateAdvanced(candles:Candle[], h1:Candle[]=[], h4:Candle[]=[
     const gz=goldenZone(c,atr);if(gz)votes.push(gz);
     votes.push(...smc(c,atr));
     const recentContext=c.slice(-20,-1),ctxHigh=recentContext.map(x=>x.high),ctxLow=recentContext.map(x=>x.low);
-    if(ctxHigh.length>=6&&Math.max(...ctxHigh.slice(-6)) - Math.min(...ctxHigh.slice(-6)) <= atr*.12)patterns.push("Equal-high liquidity pool (EQH)");
-    if(ctxLow.length>=6&&Math.max(...ctxLow.slice(-6)) - Math.min(...ctxLow.slice(-6)) <= atr*.12)patterns.push("Equal-low liquidity pool (EQL)");
+    const hasEqualPair=(values:number[])=>values.some((v,i)=>values.slice(i+1).some(other=>Math.abs(v-other)<=atr*.12));
+    if(hasEqualPair(ctxHigh))patterns.push("Equal-high liquidity pool (EQH)");
+    if(hasEqualPair(ctxLow))patterns.push("Equal-low liquidity pool (EQL)");
     // H1/H4 directional context; a gate/context label only, never a standalone vote.
     const trend=(rows:Candle[])=>{if(rows.length<55)return 0;const closes=rows.map(x=>x.close),fast=closes.slice(-20).reduce((a,b)=>a+b,0)/20,slow=closes.slice(-50).reduce((a,b)=>a+b,0)/50;return fast>slow?1:fast<slow?-1:0;};
     const h1Trend=trend(h1),h4Trend=trend(h4);
