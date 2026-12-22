@@ -1,0 +1,23 @@
+name: Advanced strategy type check
+
+on:
+  push:
+    branches: [strategy-upgrade-v1]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check strategy and bridge functions
+        run: |
+          deno check supabase/functions/check-signals/index.ts
+          deno check supabase/functions/mt5-bridge/index.ts
