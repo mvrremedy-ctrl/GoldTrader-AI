@@ -95,11 +95,11 @@ bool ClaimPairing()
    return true;
 }
 
-string BuildCandlesFor(ENUM_TIMEFRAMES timeframe, int count)
+string BuildCandlesFor(ENUM_TIMEFRAMES timeframe, int count, int startPosition=1)
 {
    MqlRates rates[];
    ArraySetAsSeries(rates, true);
-   int copied = CopyRates(SymbolToSend, timeframe, 1, count, rates);
+   int copied = CopyRates(SymbolToSend, timeframe, startPosition, count, rates);
    if(copied <= 0) return "[]";
    // Convert broker-server candle times to UTC before upload.
    long brokerUtcOffsetSeconds = (long)(TimeTradeServer() - TimeGMT());
@@ -129,7 +129,7 @@ void SendHeartbeat()
       JsonEscape(AccountInfoString(ACCOUNT_SERVER)), (long)AccountInfoInteger(ACCOUNT_LOGIN),
       JsonEscape(AccountInfoString(ACCOUNT_CURRENCY)), AccountInfoDouble(ACCOUNT_BALANCE),
       AccountInfoDouble(ACCOUNT_EQUITY), AccountInfoDouble(ACCOUNT_MARGIN_FREE),
-      PositionsTotal(), JsonEscape(SymbolToSend), bid, ask, BuildCandlesFor(PERIOD_M5, 600), BuildCandlesFor(PERIOD_H1, 120), BuildCandlesFor(PERIOD_H4, 60), BuildCandlesFor(PERIOD_D1, 20)
+      PositionsTotal(), JsonEscape(SymbolToSend), bid, ask, BuildCandlesFor(PERIOD_M5, 600), BuildCandlesFor(PERIOD_H1, 120), BuildCandlesFor(PERIOD_H4, 60), BuildCandlesFor(PERIOD_D1, 20, 0)
    );
    string response;
    if(PostJson(body, accessToken, response))
