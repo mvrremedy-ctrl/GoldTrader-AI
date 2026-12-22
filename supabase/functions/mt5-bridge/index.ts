@@ -34,6 +34,19 @@ async function db(path: string, method = "GET", body?: unknown) {
   return text ? JSON.parse(text) : [];
 }
 function validKey(value: string) { return /^[a-f0-9]{64}$/i.test(value); }
+function cleanCandleArray(raw: unknown, limit: number) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, limit).filter((c: any) =>
+    c && Number.isFinite(Number(c.time)) &&
+    [c.open, c.high, c.low, c.close].every((v: unknown) => Number.isFinite(Number(v))) &&
+    Number(c.high) >= Math.max(Number(c.open), Number(c.close), Number(c.low)) &&
+    Number(c.low) <= Math.min(Number(c.open), Number(c.close), Number(c.high))
+  ).map((c: any) => ({
+    time: new Date(Number(c.time) < 1e12 ? Number(c.time) * 1000 : Number(c.time)).toISOString(),
+    open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close),
+    tick_volume: Number(c.tick_volume || 0),
+  }));
+}
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (request.headers.get("origin") && request.headers.get("origin") !== allowedOrigin) return json({ status: "forbidden" }, 403);
@@ -76,17 +89,10 @@ Deno.serve(async (request: Request) => {
       const authorization = request.headers.get("authorization") || "";
       const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
       if (!/^[a-f0-9]{64}$/i.test(token)) return json({ status: "unauthorized" }, 401);
-      const candles = Array.isArray(body?.candles) ? body.candles.slice(0, 60) : [];
-      const cleanCandles = candles.filter((c: any) =>
-        c && Number.isFinite(Number(c.time)) &&
-        [c.open, c.high, c.low, c.close].every((v: unknown) => Number.isFinite(Number(v))) &&
-        Number(c.high) >= Math.max(Number(c.open), Number(c.close), Number(c.low)) &&
-        Number(c.low) <= Math.min(Number(c.open), Number(c.close), Number(c.high))
-      ).map((c: any) => ({
-        time: new Date(Number(c.time) < 1e12 ? Number(c.time) * 1000 : Number(c.time)).toISOString(),
-        open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close),
-        tick_volume: Number(c.tick_volume || 0),
-      }));
+      const cleanCandles = cleanCandleArray(body?.candles, 600);
+      const cleanH1 = cleanCandleArray(body?.h1_candles, 200);
+      const cleanH4 = cleanCandleArray(body?.h4_candles, 80);
+      const cleanD1 = cleanCandleArray(body?.d1_candles, 20);
       const tokenHash = await sha256(token);
       const updated = await db("mt5_bridge_devices?token_hash=eq." + tokenHash, "PATCH", {
         broker_server: String(body?.broker_server || "").slice(0, 120),
@@ -103,12 +109,12 @@ Deno.serve(async (request: Request) => {
         last_seen: new Date().toISOString(),
       });
       if (!updated.length) return json({ status: "unauthorized" }, 401);
-      return json({ status: "ok", received_candles: cleanCandles.length, last_seen: updated[0].last_seen });
+      return json({ status: "ok", received_candles: cleanCandles.length, received_h1: cleanH1.length, received_h4: cleanH4.length, received_d1: cleanD1.length, last_seen: updated[0].last_seen });
     }
     if (action === "status") {
       const appKey = request.headers.get("x-app-key") || "";
       if (!validKey(appKey)) return json({ status: "invalid_app_key" }, 400);
-      const rows = await db("mt5_bridge_devices?select=id,broker_server,account_login,account_currency,balance,equity,free_margin,open_positions,symbol,bid,ask,candles,last_seen&app_key_hash=eq." + await sha256(appKey) + "&order=last_seen.desc&limit=1");
+      const rows = await db("mt5_bridge_devices?select=id,broker_server,account_login,account_currency,balance,equity,free_margin,open_positions,symbol,bid,ask,candles,h1_candles,h4_candles,d1_candles,last_seen&app_key_hash=eq." + await sha256(appKey) + "&order=last_seen.desc&limit=1");
       if (!rows.length) return json({ status: "not_paired", connected: false });
       const device = rows[0];
       const age = Date.now() - Date.parse(device.last_seen || "");
