@@ -87,25 +87,28 @@ function previousLevels(d1:Candle[]) {
 function trendlineBreak(c:Candle[], atr:number):StrategyVote|null {
   const highs=pivots(c,"high"),lows=pivots(c,"low"),last=c.length-1;
   const inspect=(a:number,b:number,side:Side,anchor:number):boolean=>{
-    const slope=(side==="SELL"?c[b].high-c[a].high:c[b].low-c[a].low)/(b-a);
+    const firstPoint=side==="BUY"?c[a].high:c[a].low;
+    const slope=(anchor-firstPoint)/(b-a);
     const lineAt=(i:number)=>anchor+slope*(i-b);
+    // Reject a candidate if price had already closed through the line before its second pivot.
+    for(let k=a+1;k<b;k++){
+      if(side==="BUY"&&c[k].close>lineAt(k)+atr*.05)return false;
+      if(side==="SELL"&&c[k].close<lineAt(k)-atr*.05)return false;
+    }
     let touches=0,lastTouch=-99;
     for(let k=a+1;k<last;k++){
-      const point=side==="SELL"?c[k].high:c[k].low;
+      const point=side==="BUY"?c[k].high:c[k].low;
       if(Math.abs(point-lineAt(k))<=atr*.15&&k-lastTouch>=3){touches++;lastTouch=k;}
-      if(side==="SELL"&&c[k].close>lineAt(k)+atr*.05)return false;
-      if(side==="BUY"&&c[k].close<lineAt(k)-atr*.05)return false;
     }
     if(touches<3)return false;
-    const firstBreak=Math.max(b+1,last-15);
     let breakIndex=-1;
-    for(let k=firstBreak;k<last;k++){
+    for(let k=b+1;k<last;k++){
       if(side==="BUY"?c[k].close>lineAt(k)+atr*.25:c[k].close<lineAt(k)-atr*.25){breakIndex=k;break;}
     }
     if(breakIndex<0)return false;
     const current=c[last],line=lineAt(last);
-    const retested=side==="BUY"?current.low<=line+atr*.30&&current.low>=line-atr*.30&&current.close>line:
-      current.high>=line-atr*.30&&current.high<=line+atr*.30&&current.close<line;
+    const retested=side==="BUY"?Math.abs(current.low-line)<=atr*.30&&current.close>line:
+      Math.abs(current.high-line)<=atr*.30&&current.close<line;
     return retested&&last-breakIndex<=15;
   };
   if(highs.length>=2){
