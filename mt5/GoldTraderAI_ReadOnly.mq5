@@ -4,8 +4,8 @@
 //| Contains NO order placement or trade-management functions.       |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.01"
-#property description "GoldTrader AI read-only demo telemetry connector with UTC-normalized candle timestamps"
+#property version   "1.02"
+#property description "GoldTrader AI read-only multi-timeframe demo telemetry connector with UTC-normalized candle timestamps"
 
 input string BridgeUrl = "https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/mt5-bridge";
 input string PairingCode = ""; // Generate in GoldTrader AI, then enter once here
