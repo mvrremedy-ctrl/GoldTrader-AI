@@ -95,14 +95,13 @@ bool ClaimPairing()
    return true;
 }
 
-string BuildCandles()
+string BuildCandlesFor(ENUM_TIMEFRAMES timeframe, int count)
 {
    MqlRates rates[];
    ArraySetAsSeries(rates, true);
-   int copied = CopyRates(SymbolToSend, PERIOD_M5, 1, 60, rates);
+   int copied = CopyRates(SymbolToSend, timeframe, 1, count, rates);
    if(copied <= 0) return "[]";
-   // MT5 candle datetimes use broker-server time. Convert them to UTC
-   // before sending because the web app parses timestamps as UTC.
+   // Convert broker-server candle times to UTC before upload.
    long brokerUtcOffsetSeconds = (long)(TimeTradeServer() - TimeGMT());
    if(MathAbs((double)brokerUtcOffsetSeconds) > 14 * 60 * 60)
    {
@@ -114,7 +113,7 @@ string BuildCandles()
    {
       if(i != copied-1) output += ",";
       long candleUtc = (long)rates[i].time - brokerUtcOffsetSeconds;
-      output += StringFormat("{\"time\":%I64d,\"open\":%.8f,\"high\":%.8f,\"low\":%.8f,\"close\":%.8f,\"tick_volume\":%I64d}",
+      output += StringFormat("{\\"time\\":%I64d,\\"open\\":%.8f,\\"high\\":%.8f,\\"low\\":%.8f,\\"close\\":%.8f,\\"tick_volume\\":%I64d}",
          candleUtc, rates[i].open, rates[i].high, rates[i].low, rates[i].close, (long)rates[i].tick_volume);
    }
    return output + "]";
