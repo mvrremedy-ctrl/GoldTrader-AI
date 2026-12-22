@@ -39,8 +39,9 @@ function pivots(c:Candle[], side:"high"|"low", left=5, right=5) {
 function near(a:number,b:number,tol:number){return Math.abs(a-b)<=tol;}
 function detectSupplyDemand(c:Candle[], atr:number) {
   const zones:StrategyResult["zones"]=[];
-  const start=Math.max(8,c.length-180);
+  const atrs=atrSeries(c),start=Math.max(20,c.length-180);
   for(let i=start;i<c.length-1;i++){
+    const referenceAtr=atrs[i-1]??atr;
     for(let len=2;len<=5;len++){
       const end=i+len-1, base=c.slice(i,end+1), next=c[end+1];
       if(end+1>=c.length)continue;
@@ -48,10 +49,10 @@ function detectSupplyDemand(c:Candle[], atr:number) {
       const zHigh=Math.max(...highs),zLow=Math.min(...lows),height=zHigh-zLow;
       const bodies=base.map(x=>Math.abs(x.close-x.open));
       const avgBody=mean(bodies), overlap=base.slice(1).filter((x,k)=>x.low<=base[k].high&&x.high>=base[k].low).length/(len-1);
-      if(height>atr*1.15||avgBody>atr*.42||overlap<.65)continue;
+      if(height>referenceAtr*1.15||avgBody>referenceAtr*.42||overlap<.65)continue;
       const range=Math.max(next.high-next.low,1e-9),body=Math.abs(next.close-next.open);
-      const bullish=next.close>next.open&&body>=atr*1.15&&next.close>zHigh&&((next.high-next.close)/range)<=.25;
-      const bearish=next.close<next.open&&body>=atr*1.15&&next.close<zLow&&((next.close-next.low)/range)<=.25;
+      const bullish=next.close>next.open&&body>=referenceAtr*1.15&&next.close>zHigh&&((next.high-next.close)/range)<=.25;
+      const bearish=next.close<next.open&&body>=referenceAtr*1.15&&next.close<zLow&&((next.close-next.low)/range)<=.25;
       if(!bullish&&!bearish)continue;
       // Zone becomes available only on the bar after the departure candle.
       const type=bullish?"DEMAND":"SUPPLY";
@@ -201,8 +202,13 @@ export function evaluateAdvanced(candles:Candle[], h1:Candle[]=[], h4:Candle[]=[
       const push=atr*.05;
       const rejection=last.high>=value+push&&last.close<value&&last.close<last.open;
       const support=last.low<=value-push&&last.close>value&&last.close>last.open;
+      const prior=c[c.length-2],before=c[c.length-3];
+      const acceptedAbove=before.close<=value&&prior.close>value&&last.close>value&&Math.abs(last.close-last.open)>=atr*.40;
+      const acceptedBelow=before.close>=value&&prior.close<value&&last.close<value&&Math.abs(last.close-last.open)>=atr*.40;
       if(rejection)votes.push({side:"SELL",name:name+" rejection",family:"levels"});
       if(support)votes.push({side:"BUY",name:name+" rejection",family:"levels"});
+      if(acceptedAbove)votes.push({side:"BUY",name:name+" acceptance",family:"levels"});
+      if(acceptedBelow)votes.push({side:"SELL",name:name+" acceptance",family:"levels"});
     }
     const tr=trendlineBreak(c,atr);if(tr)votes.push(tr);
     const gz=goldenZone(c,atr);if(gz)votes.push(gz);
