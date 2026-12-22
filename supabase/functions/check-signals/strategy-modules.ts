@@ -68,9 +68,20 @@ function detectSupplyDemand(c:Candle[], atr:number) {
   }
   return zones.slice(-12);
 }
+function isoWeekKey(value:string) {
+  const d=new Date(value);if(!Number.isFinite(d.getTime()))return "";
+  const date=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));
+  const day=date.getUTCDay()||7;date.setUTCDate(date.getUTCDate()+4-day);
+  const year=date.getUTCFullYear(),yearStart=new Date(Date.UTC(year,0,1));
+  const week=Math.ceil((((date.getTime()-yearStart.getTime())/86400000)+1)/7);
+  return year+"-"+String(week).padStart(2,"0");
+}
 function previousLevels(d1:Candle[]) {
   if(d1.length<6)return {pdh:null,pdl:null,pdc:null,open:null,pwh:null,pwl:null};
-  const prev=d1[d1.length-2],week=d1.slice(-7,-2);
+  const prev=d1[d1.length-2],groups=new Map<string,Candle[]>();
+  for(const bar of d1){const key=isoWeekKey(bar.time);if(!key)continue;const rows=groups.get(key)||[];rows.push(bar);groups.set(key,rows);}
+  const keys=[...groups.keys()].sort();
+  const week=keys.length>=2?groups.get(keys[keys.length-2])||[]:[];
   return {pdh:prev.high,pdl:prev.low,pdc:prev.close,open:d1[d1.length-1].open,pwh:week.length?Math.max(...week.map(x=>x.high)):null,pwl:week.length?Math.min(...week.map(x=>x.low)):null};
 }
 function trendlineBreak(c:Candle[], atr:number):StrategyVote|null {
