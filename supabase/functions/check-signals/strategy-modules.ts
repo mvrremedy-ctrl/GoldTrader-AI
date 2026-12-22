@@ -86,21 +86,35 @@ function previousLevels(d1:Candle[]) {
 }
 function trendlineBreak(c:Candle[], atr:number):StrategyVote|null {
   const highs=pivots(c,"high"),lows=pivots(c,"low"),last=c.length-1;
-  const candidates:Array<{side:Side; a:number;b:number;price:number;touches:number}>=[];
+  const inspect=(a:number,b:number,side:Side,anchor:number):boolean=>{
+    const slope=(side==="SELL"?c[b].high-c[a].high:c[b].low-c[a].low)/(b-a);
+    const lineAt=(i:number)=>anchor+slope*(i-b);
+    let touches=0,lastTouch=-99;
+    for(let k=a+1;k<last;k++){
+      const point=side==="SELL"?c[k].high:c[k].low;
+      if(Math.abs(point-lineAt(k))<=atr*.15&&k-lastTouch>=3){touches++;lastTouch=k;}
+      if(side==="SELL"&&c[k].close>lineAt(k)+atr*.05)return false;
+      if(side==="BUY"&&c[k].close<lineAt(k)-atr*.05)return false;
+    }
+    if(touches<3)return false;
+    const firstBreak=Math.max(b+1,last-15);
+    let breakIndex=-1;
+    for(let k=firstBreak;k<last;k++){
+      if(side==="BUY"?c[k].close>lineAt(k)+atr*.25:c[k].close<lineAt(k)-atr*.25){breakIndex=k;break;}
+    }
+    if(breakIndex<0)return false;
+    const current=c[last],line=lineAt(last);
+    const retested=side==="BUY"?current.low<=line+atr*.30&&current.low>=line-atr*.30&&current.close>line:
+      current.high>=line-atr*.30&&current.high<=line+atr*.30&&current.close<line;
+    return retested&&last-breakIndex<=15;
+  };
   if(highs.length>=2){
     const b=highs[highs.length-1],a=[...highs.slice(0,-1)].reverse().find(x=>b-x<=120&&c[x].high>c[b].high);
-    if(a!==undefined){const slope=(c[b].high-c[a].high)/(b-a),price=c[b].high+slope*(last-b);let touches=0;for(let k=a+1;k<last;k++)if(near(c[k].high,c[a].high+slope*(k-a),atr*.15))touches++;candidates.push({side:"BUY",a,b,price,touches});}
+    if(a!==undefined&&inspect(a,b,"BUY",c[b].high))return {side:"BUY",name:"Down-trendline break + retest",family:"structure",detail:"Confirmed pivot line; 3+ spaced touches and post-break retest."};
   }
   if(lows.length>=2){
     const b=lows[lows.length-1],a=[...lows.slice(0,-1)].reverse().find(x=>b-x<=120&&c[x].low<c[b].low);
-    if(a!==undefined){const slope=(c[b].low-c[a].low)/(b-a),price=c[b].low+slope*(last-b);let touches=0;for(let k=a+1;k<last;k++)if(near(c[k].low,c[a].low+slope*(k-a),atr*.15))touches++;candidates.push({side:"SELL",a,b,price,touches});}
-  }
-  for(const x of candidates){
-    if(x.touches<3)continue;
-    const broke=x.side==="BUY"?c[last].close>x.price+atr*.25:c[last].close<x.price-atr*.25;
-    if(!broke)continue;
-    const retest=c.slice(Math.max(0,last-15),last).some(bar=>x.side==="BUY"?Math.abs(bar.low-x.price)<=atr*.30:Math.abs(bar.high-x.price)<=atr*.30);
-    if(retest)return {side:x.side,name:"Trendline break + retest",family:"structure",detail:"Confirmed pivot line; 3+ touches and retest."};
+    if(a!==undefined&&inspect(a,b,"SELL",c[b].low))return {side:"SELL",name:"Up-trendline break + retest",family:"structure",detail:"Confirmed pivot line; 3+ spaced touches and post-break retest."};
   }
   return null;
 }
