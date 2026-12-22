@@ -6,7 +6,7 @@ This bridge is designed for a **Windows MT5 desktop terminal** and starts in rea
 
 In the NEXORA Supabase project, open **SQL Editor**, paste and run:
 
-`supabase/migrations/20261221_mt5_readonly_bridge.sql`
+`supabase/migrations/20261221_mt5_readonly_bridge.sql` and then `supabase/migrations/20261222_advanced_strategy_data.sql`
 
 The two tables have RLS enabled and no access for `anon` or `authenticated`; only the Edge Function's service role can access them.
 
@@ -41,9 +41,17 @@ After pairing, clear the PairingCode input (the stored token is reused). Keep MT
 ## Safety and current limits
 
 - This connector is telemetry-only: it does not call OrderSend, CTrade, or any trade execution API.
-- It reports account login/server metadata, balance/equity/free margin, open-position count, quote, and up to 60 completed M5 candles.
+- It reports account login/server metadata, balance/equity/free margin, open-position count, quote, up to 600 completed M5 candles, 120 completed H1 candles, 60 completed H4 candles, and 20 D1 candles including the current daily bar for today's open.
 - It does not send position tickets, order history, passwords, investor passwords, or API secrets.
 - The bridge status turns stale if no heartbeat is received for 45 seconds.
 - This first version has no multi-user account login, device revocation UI, or server-side IP rate limiting. Treat pairing codes and the browser's local app key as secrets; do not use on a shared device. Add authenticated user accounts and rate limiting before opening this to public users.
 - The EA source is supplied for review but must be compiled and tested on your Windows MT5 terminal. This repository update cannot certify broker-specific symbol names or MT5 build compatibility.
 - Keep live trading disabled. This bridge is not a trade copier and does not make signals executable.
+
+## Advanced strategy analysis
+
+The strategy engine includes modular checks for supply/demand base-and-departure zones, PDH/PDL/PDC and previous-week levels, Golden Zone 50–61.8% pullbacks with 78.6% invalidation, confirmed trendline breaks/retests, SMC structure/liquidity/FVG/order-block context, and ATR volatility percentile.
+
+The modules produce analysis votes and diagnostics; they do not independently execute orders. The existing signal engine still requires directional agreement across independent strategy groups, EMA/RSI alignment, a strong candle, and a risk/reward check before a confirmed signal is saved and pushed. Low-volatility conditions are filtered. Higher-timeframe H1/H4 alignment is used when those candles are available.
+
+After applying the migration, redeploy `mt5-bridge` and `check-signals`, then compile and attach the updated read-only EA in MT5. The new higher-timeframe fields will remain empty until the updated EA sends them.
