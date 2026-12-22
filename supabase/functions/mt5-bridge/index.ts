@@ -106,6 +106,9 @@ Deno.serve(async (request: Request) => {
         bid: Number.isFinite(Number(body?.bid)) ? Number(body.bid) : null,
         ask: Number.isFinite(Number(body?.ask)) ? Number(body.ask) : null,
         candles: cleanCandles,
+        h1_candles: cleanH1,
+        h4_candles: cleanH4,
+        d1_candles: cleanD1,
         last_seen: new Date().toISOString(),
       });
       if (!updated.length) return json({ status: "unauthorized" }, 401);
