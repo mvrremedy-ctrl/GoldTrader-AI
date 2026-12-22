@@ -1,8 +1,9 @@
+import { evaluateAdvanced, type Candle as AdvancedCandle } from "./strategy-modules.ts";
 const cors={"Access-Control-Allow-Origin":"https://mvrremedy-ctrl.github.io","Access-Control-Allow-Headers":"authorization, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"};
 const ema=(v:number[],p:number)=>{const k=2/(p+1),o:number[]=[];v.forEach((x,i)=>o.push(i?x*k+o[i-1]*(1-k):x));return o;};
 function rsi(v:number[],p=14){let g=0,l=0;for(let i=1;i<=p;i++){const d=v[i]-v[i-1];g+=Math.max(d,0);l+=Math.max(-d,0);}let ag=g/p,al=l/p;const out=Array(v.length).fill(null);for(let i=p;i<v.length;i++){if(i>p){const d=v[i]-v[i-1];ag=(ag*(p-1)+Math.max(d,0))/p;al=(al*(p-1)+Math.max(-d,0))/p;}out[i]=al===0?100:100-100/(1+ag/al);}return out;}
 function atr(c:any[],p=14){const tr:number[]=[];for(let i=1;i<c.length;i++)tr.push(Math.max(c[i].high-c[i].low,Math.abs(c[i].high-c[i-1].close),Math.abs(c[i].low-c[i-1].close)));if(tr.length<p)return null;let a=tr.slice(0,p).reduce((x,y)=>x+y,0)/p;for(let i=p;i<tr.length;i++)a=(a*(p-1)+tr[i])/p;return a;}
-function evaluate(rows:any[]){
+function evaluate(rows:any[], h1Rows:any[]=[], h4Rows:any[]=[], d1Rows:any[]=[]){
  const c=rows.slice(-250),n=c.length;if(n<60)return {signal:"WAIT",reason:"Need at least 60 completed M5 candles."};
  const close=c.map(x=>+x.close),high=c.map(x=>+x.high),low=c.map(x=>+x.low),open=c.map(x=>+x.open),i=n-1;
  const e20=ema(close,20),e50=ema(close,50),rv=rsi(close),vol=atr(c),mom=rv[i];
@@ -26,12 +27,19 @@ function evaluate(rows:any[]){
  add(low[i]<recentLow&&close[i]>recentLow&&bull&&close[i]>open[i]+body*.25?"BUY":high[i]>recentHigh&&close[i]<recentHigh&&bear&&close[i]<open[i]-body*.25?"SELL":null,"Liquidity sweep reversal","liquidity");
  // Volatility / mean-reversion family
  add(low[i]<=lower&&close[i]>lower&&bull&&mom<42?"BUY":high[i]>=upper&&close[i]<upper&&bear&&mom>58?"SELL":null,"Bollinger band rejection","reversal");
+ const advanced=evaluateAdvanced(c as AdvancedCandle[],h1Rows as AdvancedCandle[],h4Rows as AdvancedCandle[],d1Rows as AdvancedCandle[]);
+ votes.push(...advanced.votes);
  const buys=votes.filter(x=>x.side==="BUY"),sells=votes.filter(x=>x.side==="SELL");
  const side=buys.length>sells.length?"BUY":sells.length>buys.length?"SELL":null;
- if(!side)return {signal:"WAIT",reason:"No directional agreement between strategy checks.",votes};
+ if(!side)return {signal:"WAIT",reason:"No directional agreement between strategy checks.",votes,advanced:{volatility:advanced.volatility,zones:advanced.zones,levels:advanced.levels,patterns:advanced.patterns}};
  const selected=side==="BUY"?buys:sells;
  const families=new Set(selected.map(x=>x.family));
- const aligned=side==="BUY"?up&&mom>=52&&mom<=72:down&&mom<=48&&mom>=28;
+ const h1Close=h1Rows.map(x=>Number(x.close)),h4Close=h4Rows.map(x=>Number(x.close));
+ const trendOf=(v:number[])=>v.length>=50?(v.slice(-20).reduce((a,b)=>a+b,0)/20>v.slice(-50).reduce((a,b)=>a+b,0)/50?1:-1):0;
+ const h1Trend=trendOf(h1Close),h4Trend=trendOf(h4Close);
+ const higherAligned=(h1Trend===0||h1Trend===(side==="BUY"?1:-1))&&(h4Trend===0||h4Trend===(side==="BUY"?1:-1));
+ const volatilityAllowed=advanced.volatility.regime!=="QUIET";
+ const aligned=(side==="BUY"?up&&mom>=52&&mom<=72:down&&mom<=48&&mom>=28)&&higherAligned&&volatilityAllowed;
  const confirmed=selected.length>=3&&families.size>=2&&aligned&&bodyStrong;
  const signal=(confirmed?"CONFIRMED ":"POTENTIAL ")+side;
  const names=selected.map(x=>x.name);
@@ -50,7 +58,7 @@ function evaluate(rows:any[]){
  }else{
    reason="Potential only: "+reason+" Needs 3 checks from 2 groups, aligned trend and strong candle to confirm.";
  }
- return {signal:finalSignal,reason,strategy:names.join(" + "),entry,sl,tp1,tp2,rr:rrValue,candleTime:c[i].time,indicators:{ema20:e20[i],ema50:e50[i],rsi:mom,atr:vol},votes,confirmation:{checks:selected.length,independent_groups:families.size,trend_aligned:aligned,strong_candle:bodyStrong}};
+ return {signal:finalSignal,reason,strategy:names.join(" + "),entry,sl,tp1,tp2,rr:rrValue,candleTime:c[i].time,indicators:{ema20:e20[i],ema50:e50[i],rsi:mom,atr:vol},advanced:{volatility:advanced.volatility,zones:advanced.zones,levels:advanced.levels,patterns:advanced.patterns},votes,confirmation:{checks:selected.length,independent_groups:families.size,trend_aligned:aligned,higher_timeframe_aligned:higherAligned,strong_candle:bodyStrong}};
 }
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
@@ -60,7 +68,7 @@ Deno.serve(async(req:Request)=>{
  if(!url||!key||!pushSecret)return Response.json({status:"not_configured"},{status:503,headers:cors});
  try{
   const freshSince=new Date(Date.now()-45000).toISOString();
-  const deviceRes=await fetch(url+"/rest/v1/mt5_bridge_devices?select=broker_server,symbol,bid,ask,candles,last_seen&last_seen=gte."+encodeURIComponent(freshSince)+"&order=last_seen.desc&limit=1",{headers:{apikey:key,Authorization:"Bearer "+key,Accept:"application/json"},signal:AbortSignal.timeout(15000)});
+  const deviceRes=await fetch(url+"/rest/v1/mt5_bridge_devices?select=broker_server,symbol,bid,ask,candles,h1_candles,h4_candles,d1_candles,last_seen&last_seen=gte."+encodeURIComponent(freshSince)+"&order=last_seen.desc&limit=1",{headers:{apikey:key,Authorization:"Bearer "+key,Accept:"application/json"},signal:AbortSignal.timeout(15000)});
   if(!deviceRes.ok)return Response.json({status:"mt5_status_error",http_status:deviceRes.status},{status:502,headers:cors});
   const devices=await deviceRes.json(),device=Array.isArray(devices)?devices[0]:null;
   if(!device)return Response.json({status:"wait",reason:"No MT5 bridge heartbeat received in the last 45 seconds. Signal generation is paused.",source:"CXM MT5"},{headers:cors});
@@ -73,7 +81,8 @@ Deno.serve(async(req:Request)=>{
   if(candles.some((c:any,i:number)=>i>0&&Date.parse(c.time)<=Date.parse(candles[i-1].time)))return Response.json({status:"wait",reason:"MT5 candle timestamps are duplicated or invalid.",source:"CXM MT5"},{headers:cors});
   const latest=candles[candles.length-1],age=Date.now()-Date.parse(latest.time);
   if(!Number.isFinite(age)||age<0||age>10*60*1000)return Response.json({status:"wait",reason:"Latest completed CXM MT5 M5 candle is stale.",age_ms:age,source:"CXM MT5",broker_symbol:brokerSymbol},{headers:cors});
-  const result=evaluate(candles);
+  const cleanExtra=(value:any)=>Array.isArray(value)?value.map((x:any)=>({time:x.time,open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),tick_volume:Number(x.tick_volume||0)})).filter((x:any)=>typeof x.time==="string"&&Number.isFinite(Date.parse(x.time))&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high)).sort((a:any,b:any)=>Date.parse(a.time)-Date.parse(b.time)):[];
+  const result=evaluate(candles,cleanExtra(device.h1_candles),cleanExtra(device.h4_candles),cleanExtra(device.d1_candles));
   if(result.signal==="WAIT")return Response.json({status:"wait",...result},{headers:cors});
   const signal=result.signal,side=signal.endsWith("BUY")?"BUY":"SELL";
   const eventId="XAUUSD|M5|"+result.candleTime+"|"+signal;

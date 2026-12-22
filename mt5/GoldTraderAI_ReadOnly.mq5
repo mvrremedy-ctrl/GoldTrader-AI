@@ -4,8 +4,8 @@
 //| Contains NO order placement or trade-management functions.       |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.01"
-#property description "GoldTrader AI read-only demo telemetry connector with UTC-normalized candle timestamps"
+#property version   "1.02"
+#property description "GoldTrader AI read-only multi-timeframe demo telemetry connector with UTC-normalized candle timestamps"
 
 input string BridgeUrl = "https://szuwxrfwlbzbpmyngqnq.supabase.co/functions/v1/mt5-bridge";
 input string PairingCode = ""; // Generate in GoldTrader AI, then enter once here
@@ -95,14 +95,13 @@ bool ClaimPairing()
    return true;
 }
 
-string BuildCandles()
+string BuildCandlesFor(ENUM_TIMEFRAMES timeframe, int count, int startPosition=1)
 {
    MqlRates rates[];
    ArraySetAsSeries(rates, true);
-   int copied = CopyRates(SymbolToSend, PERIOD_M5, 1, 60, rates);
+   int copied = CopyRates(SymbolToSend, timeframe, startPosition, count, rates);
    if(copied <= 0) return "[]";
-   // MT5 candle datetimes use broker-server time. Convert them to UTC
-   // before sending because the web app parses timestamps as UTC.
+   // Convert broker-server candle times to UTC before upload.
    long brokerUtcOffsetSeconds = (long)(TimeTradeServer() - TimeGMT());
    if(MathAbs((double)brokerUtcOffsetSeconds) > 14 * 60 * 60)
    {
@@ -114,7 +113,7 @@ string BuildCandles()
    {
       if(i != copied-1) output += ",";
       long candleUtc = (long)rates[i].time - brokerUtcOffsetSeconds;
-      output += StringFormat("{\"time\":%I64d,\"open\":%.8f,\"high\":%.8f,\"low\":%.8f,\"close\":%.8f,\"tick_volume\":%I64d}",
+      output += StringFormat("{\\"time\\":%I64d,\\"open\\":%.8f,\\"high\\":%.8f,\\"low\\":%.8f,\\"close\\":%.8f,\\"tick_volume\\":%I64d}",
          candleUtc, rates[i].open, rates[i].high, rates[i].low, rates[i].close, (long)rates[i].tick_volume);
    }
    return output + "]";
@@ -126,11 +125,11 @@ void SendHeartbeat()
    double bid = 0, ask = 0;
    if(SymbolInfoTick(SymbolToSend, tick)) { bid = tick.bid; ask = tick.ask; }
    string body = StringFormat(
-      "{\"action\":\"heartbeat\",\"broker_server\":\"%s\",\"account_login\":\"%I64d\",\"account_currency\":\"%s\",\"balance\":%.2f,\"equity\":%.2f,\"free_margin\":%.2f,\"open_positions\":%d,\"symbol\":\"%s\",\"bid\":%.8f,\"ask\":%.8f,\"candles\":%s}",
+      "{\"action\":\"heartbeat\",\"broker_server\":\"%s\",\"account_login\":\"%I64d\",\"account_currency\":\"%s\",\"balance\":%.2f,\"equity\":%.2f,\"free_margin\":%.2f,\"open_positions\":%d,\"symbol\":\"%s\",\"bid\":%.8f,\"ask\":%.8f,\"candles\":%s,\"h1_candles\":%s,\"h4_candles\":%s,\"d1_candles\":%s}",
       JsonEscape(AccountInfoString(ACCOUNT_SERVER)), (long)AccountInfoInteger(ACCOUNT_LOGIN),
       JsonEscape(AccountInfoString(ACCOUNT_CURRENCY)), AccountInfoDouble(ACCOUNT_BALANCE),
       AccountInfoDouble(ACCOUNT_EQUITY), AccountInfoDouble(ACCOUNT_MARGIN_FREE),
-      PositionsTotal(), JsonEscape(SymbolToSend), bid, ask, BuildCandles()
+      PositionsTotal(), JsonEscape(SymbolToSend), bid, ask, BuildCandlesFor(PERIOD_M5, 600), BuildCandlesFor(PERIOD_H1, 120), BuildCandlesFor(PERIOD_H4, 60), BuildCandlesFor(PERIOD_D1, 20, 0)
    );
    string response;
    if(PostJson(body, accessToken, response))
