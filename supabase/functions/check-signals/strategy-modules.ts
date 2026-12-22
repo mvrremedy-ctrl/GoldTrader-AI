@@ -159,10 +159,19 @@ function smc(c:Candle[], atr:number) {
   const a=c[i-2],b=c[i-1];
   if(bar.low>a.high&&bar.close>bar.open&&bar.low-a.high>=atr*.1)out.push({side:"BUY",name:"Bullish fair value gap",family:"smc"});
   if(bar.high<a.low&&bar.close<bar.open&&a.low-bar.high>=atr*.1)out.push({side:"SELL",name:"Bearish fair value gap",family:"smc"});
-  // Equal highs/lows are liquidity context, not standalone direction votes.
-  const tol=atr*.12;
-  if(near(rh,Math.max(...recent.slice(0,-1).map(x=>x.high)),tol))out.push({side:"SELL",name:"Equal-high liquidity context",family:"smc-context"});
-  if(near(rl,Math.min(...recent.slice(0,-1).map(x=>x.low)),tol))out.push({side:"BUY",name:"Equal-low liquidity context",family:"smc-context"});
+  // Order-block retest: displacement occurred within the last 8 bars,
+  // then price revisits the last opposing candle and closes away from it.
+  for(let impulse=i-2;impulse>=Math.max(2,i-8);impulse--){
+    const impulseBar=c[impulse],impulseBody=Math.abs(impulseBar.close-impulseBar.open);
+    if(impulseBody<atr*1.2)continue;
+    const bullishImpulse=impulseBar.close>impulseBar.open;
+    const opposing=c.slice(Math.max(0,impulse-5),impulse).reverse().find(x=>bullishImpulse?x.close<x.open:x.close>x.open);
+    if(!opposing)continue;
+    const touched=bar.low<=opposing.high&&bar.high>=opposing.low;
+    if(touched&&bullishImpulse&&bar.close>opposing.high&&bar.close>bar.open)out.push({side:"BUY",name:"Bullish order-block retest",family:"smc"});
+    if(touched&&!bullishImpulse&&bar.close<opposing.low&&bar.close<bar.open)out.push({side:"SELL",name:"Bearish order-block retest",family:"smc"});
+    break;
+  }
   return out;
 }
 export function evaluateAdvanced(candles:Candle[], h1:Candle[]=[], h4:Candle[]=[], d1:Candle[]=[]):StrategyResult {
@@ -191,6 +200,9 @@ export function evaluateAdvanced(candles:Candle[], h1:Candle[]=[], h4:Candle[]=[
     const tr=trendlineBreak(c,atr);if(tr)votes.push(tr);
     const gz=goldenZone(c,atr);if(gz)votes.push(gz);
     votes.push(...smc(c,atr));
+    const recentContext=c.slice(-20,-1),ctxHigh=recentContext.map(x=>x.high),ctxLow=recentContext.map(x=>x.low);
+    if(ctxHigh.length>=6&&Math.max(...ctxHigh.slice(-6)) - Math.min(...ctxHigh.slice(-6)) <= atr*.12)patterns.push("Equal-high liquidity pool (EQH)");
+    if(ctxLow.length>=6&&Math.max(...ctxLow.slice(-6)) - Math.min(...ctxLow.slice(-6)) <= atr*.12)patterns.push("Equal-low liquidity pool (EQL)");
     // H1/H4 directional context; a gate/context label only, never a standalone vote.
     const trend=(rows:Candle[])=>{if(rows.length<55)return 0;const closes=rows.map(x=>x.close),fast=closes.slice(-20).reduce((a,b)=>a+b,0)/20,slow=closes.slice(-50).reduce((a,b)=>a+b,0)/50;return fast>slow?1:fast<slow?-1:0;};
     const h1Trend=trend(h1),h4Trend=trend(h4);
